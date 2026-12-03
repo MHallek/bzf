@@ -1,0 +1,265 @@
+<div class="shell">
+  <header class="topbar">
+    <h1>BZF-Trainer <span>EDDK</span></h1>
+    <button type="button" class="quiet" [attr.aria-pressed]="audio()" aria-label="Sprachausgabe"
+      (click)="toggleAudio()">Ton {{ audio() ? 'an' : 'aus' }}</button>
+  </header>
+
+  <ng-template #authForm>
+    <form (submit)="submitAuth($event, authEmail.value, authPassword)">
+      @if (authMode() === 'register') {
+      <p class="note-meta">Neue Konten brauchen eine Freigabe, bevor sie gemeinsame Notizen lesen oder speichern können.
+      </p>
+      }
+      <label for="notes-auth-email">E-Mail</label>
+      <input #authEmail id="notes-auth-email" type="email" required autocomplete="username" [readOnly]="authBusy()">
+      <label for="notes-auth-password">Passwort @if (authMode() === 'register') { (mindestens 8 Zeichen) }</label>
+      <input #authPassword id="notes-auth-password" type="password" required [readOnly]="authBusy()"
+        [attr.minlength]="authMode() === 'register' ? 8 : null"
+        [attr.autocomplete]="authMode() === 'register' ? 'new-password' : 'current-password'">
+      <button type="submit" class="primary" [disabled]="authBusy()">
+        {{ authMode() === 'register' ? 'Konto erstellen' : 'Anmelden' }}
+      </button>
+      <button type="button" class="quiet outline" [disabled]="authBusy()" (click)="switchAuthMode(authPassword)">
+        {{ authMode() === 'register' ? 'Zur Anmeldung' : 'Registrieren' }}
+      </button>
+    </form>
+  </ng-template>
+
+  <main>
+    @let account = cloud.account();
+    @let current = turn();
+    @if (notesPanel()) {
+    <section class="card" aria-labelledby="notes-title">
+      <div class="panel-head">
+        <h2 #notesHeading id="notes-title" tabindex="-1">Übungsnotizen</h2>
+        <button type="button" class="quiet" (click)="closeNotesPanel()">Zur Auswahl</button>
+      </div>
+      @if (cloud.invalidConfig) {
+      <p class="notice" role="alert">Supabase ist nicht korrekt konfiguriert. Gemeinsame Notizen sind nicht verfügbar.
+      </p>
+      }
+      @if (cloud.configured && !cloud.ready()) {
+      <p class="context" role="status">Anmeldung wird geprüft …</p>
+      } @else if (account) {
+      <div class="sharing-bar">
+        <p class="context">Gemeinsame Notizen · {{ account.email }}</p>
+        <button type="button" class="quiet" [disabled]="authBusy() || boardBusy()" (click)="signOut()">Abmelden</button>
+      </div>
+      @if (cloud.access() && notes().notes.length) {
+      <div class="sharing-bar">
+        <p class="note-meta">{{ notes().notes.length }} lokale Notiz(en). Beim Teilen wird der Funkverlauf mitgesendet.
+        </p>
+        <button type="button" class="quiet outline" [disabled]="authBusy() || boardBusy()"
+          (click)="importLocalNotes()">Lokale Notizen teilen</button>
+      </div>
+      }
+      } @else {
+      @if (notes().notes.length) {
+      <p class="context">Hier siehst du deine früheren Notizen aus diesem Browser.</p>
+      }
+      @if (cloud.configured) {
+      <details class="sharing-login">
+        <summary>Für gemeinsame Notizen anmelden</summary>
+        <ng-container [ngTemplateOutlet]="authForm"></ng-container>
+      </details>
+      }
+      }
+      @if (authError()) { <p class="notice" role="alert">{{ authError() }}</p> }
+      @if (authMessage()) { <p class="context" role="status">{{ authMessage() }}</p> }
+      @if (sharedActionError()) { <p class="notice" role="alert">{{ sharedActionError() }}</p> }
+      @if (cloud.boardError()) { <p class="notice" role="alert">{{ cloud.boardError() }}</p> }
+      @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
+      @if (!cloud.account() && notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
+      @if (!cloud.ready() || cloud.loading()) {
+      @if (cloud.loading()) { <p class="context" role="status">Gemeinsame Notizen werden geladen …</p> }
+      } @else if (!shownNotes().notes.length) {
+      @if (!cloud.account() || (cloud.access() && !cloud.boardError())) {
+      <p class="context">Hier sind keine offenen Notizen. Im Flug findest du „Notiz zum Verlauf“.</p>
+      }
+      } @else {
+      <ul class="note-list" aria-label="Offene Übungsnotizen">
+        @for (note of shownNotes().notes; track note.id) {
+        @let history = runFor(note.runId);
+        <li class="note-item">
+          @if (history) {
+          <p class="note-meta">
+            {{ history.direction === 'arrival' ? 'Anflug' : 'Abflug' }} ·
+            <time [attr.datetime]="note.createdAt">{{ formatNoteDate(note.createdAt) }}</time>
+            @if (note.step; as step) { · Schritt {{ step }} }
+          </p>
+          } @else {
+          <p class="note-meta"><time [attr.datetime]="note.createdAt">{{ formatNoteDate(note.createdAt) }}</time></p>
+          }
+          <p class="note-text">{{ note.text }}</p>
+          @if (history) {
+          <details class="note-history">
+            <summary>Funkverlauf ({{ history.steps.length }})</summary>
+            <p class="note-meta">
+              @switch (history.status) {
+              @case ('completed') { Übung abgeschlossen }
+              @case ('stopped') { Übung vorzeitig beendet }
+              @default { Zuletzt gespeicherter Stand }
+              }
+            </p>
+            <ol class="history-list">
+              @for (step of history.steps; track $index) {
+              <li [class.marked-step]="note.step === $index + 1">
+                <p><strong>{{ step.title }}</strong>
+                  @if (note.step === $index + 1) { <span class="step-tag">Zu dieser Notiz</span> }
+                </p>
+                @if (step.atc) { <p><b>{{ step.station }}:</b> {{ step.atc }}</p> }
+                @if (step.context) { <p class="note-meta">{{ step.context }}</p> }
+                @if (step.model) { <p><b>Musterlösung:</b> {{ step.model }}</p> }
+                @if (step.rating) {
+                <p class="note-meta">Selbst bewertet: {{ step.rating === 'correct' ? 'Richtig' : 'Falsch' }}</p>
+                }
+              </li>
+              }
+            </ol>
+          </details>
+          }
+          @if (!cloud.account() || cloud.canDelete(note.id)) {
+          <div class="note-actions">
+            <button type="button" class="quiet" [disabled]="boardBusy() || authBusy()"
+              (click)="deleteNote(note.id)">Abhaken &amp; löschen</button>
+          </div>
+          }
+        </li>
+        }
+      </ul>
+      }
+      <p class="feedback" role="status">{{ noteStatus() }}</p>
+    </section>
+    } @else if (noteGate()) {
+    <section class="card" aria-labelledby="note-auth-title">
+      <div class="panel-head">
+        <h2 #gateHeading id="note-auth-title" tabindex="-1">Notiz zum Verlauf</h2>
+        <button type="button" class="quiet" [disabled]="authBusy()" (click)="cancelNoteAccess()">Zur Übung</button>
+      </div>
+      @if (!cloud.configured) {
+      <p class="notice" role="alert">Die Anmeldung für Notizen ist nicht eingerichtet. Die Übung kannst du ohne
+        Anmeldung fortsetzen.</p>
+      } @else if (!cloud.ready()) {
+      <p class="context" role="status">Anmeldung wird geprüft …</p>
+      } @else if (account) {
+      @if (noteGateStatus() === 'checking') {
+      <p class="context" role="status">Notizfreigabe wird geprüft …</p>
+      } @else {
+      @if (noteGateStatus() === 'unapproved') {
+      <p class="notice" role="status">Dein Konto ist angemeldet, aber noch nicht für gemeinsame Notizen freigeschaltet.
+        Bitte den Betreiber um die Freigabe.</p>
+      } @else {
+      <p class="notice" role="alert">Die Freigabe konnte nicht geprüft werden. Bitte versuch es erneut.</p>
+      }
+      <div class="note-actions">
+        <button type="button" class="quiet" [disabled]="authBusy()" (click)="signOut()">Abmelden</button>
+        <button type="button" class="primary" [disabled]="authBusy()" (click)="retryNoteAccess()">Freigabe
+          prüfen</button>
+      </div>
+      }
+      } @else {
+      <p class="context">Melde dich an, um eine Notiz zum aktuellen Verlauf zu speichern.</p>
+      <div class="sharing-login">
+        <ng-container [ngTemplateOutlet]="authForm"></ng-container>
+      </div>
+      }
+      @if (authError()) { <p class="notice" role="alert">{{ authError() }}</p> }
+      @if (authMessage()) { <p class="context" role="status">{{ authMessage() }}</p> }
+    </section>
+    } @else if (current) {
+    <section class="card" aria-labelledby="turn-title">
+      <h2 id="turn-title">{{ current.title }}</h2>
+
+      @if (current.kind === 'done') {
+      <p class="summary">{{ result().correct }} richtig · {{ result().wrong }} falsch</p>
+      <div class="actions">
+        <button #nextAction type="button" class="primary" [disabled]="noteBusy()" (click)="reset()">Zur Auswahl</button>
+      </div>
+      } @else {
+      @if (current.playback; as playback) {
+      <div class="radio" aria-live="polite">
+        <p class="eyebrow">{{ playback.station }}</p>
+        <p class="message">{{ playback.message }}</p>
+      </div>
+      }
+      @if (current.context) {
+      <p class="context">{{ current.context }}</p>
+      }
+
+      @if (current.kind === 'pilot') {
+      @if (revealed()) {
+      <div class="solution" aria-live="polite">
+        <p class="eyebrow">Musterlösung</p>
+        <p class="message">{{ current.model }}</p>
+      </div>
+      <div class="actions actions-pair" role="group" aria-label="Eigene Antwort bewerten">
+        <button #nextAction type="button" class="good" (click)="rate(true)">Richtig</button>
+        <button type="button" class="wrong" (click)="rate(false)">Falsch</button>
+      </div>
+      } @else {
+      <p class="instruction">Sprich deine Antwort laut aus.</p>
+      <div class="actions">
+        <button #nextAction type="button" class="primary" (click)="show()">Zeigen</button>
+      </div>
+      }
+      } @else {
+      <div class="actions">
+        <button #nextAction type="button" class="primary" (click)="continueListening()">Weiter</button>
+      </div>
+      }
+      }
+    </section>
+
+    <div class="secondary">
+      <button #noteButton type="button" class="quiet" [attr.aria-expanded]="noteFocus() !== null"
+        [attr.aria-controls]="noteFocus() ? 'note-form' : null" [disabled]="noteBusy()" (click)="openNote()">Notiz zum
+        Verlauf</button>
+      @if (current.kind !== 'done') {
+      @if (audio() && current.playback) {
+      <button type="button" class="quiet" (click)="replay()">Funkspruch wiederholen</button>
+      }
+      <button type="button" class="quiet" [disabled]="noteBusy()" (click)="reset()">Beenden</button>
+      }
+    </div>
+    @if (noteFocus(); as focus) {
+    <form class="note-form" id="note-form" (submit)="saveNote($event)">
+      <label for="note-text">Was soll verbessert werden?</label>
+      <p class="note-meta" id="note-context">
+        @if (focus.step; as step) { Schritt {{ step }} · {{ focus.title }} }
+        @else { Zum gesamten Funkverlauf }
+      </p>
+      <textarea #noteInput id="note-text" rows="3" [attr.maxlength]="noteLimit" [value]="noteDraft()"
+        aria-describedby="note-context" [readOnly]="noteBusy()" (input)="noteDraft.set(noteInput.value)"></textarea>
+      <p class="note-meta">Für freigeschaltete Konten sichtbar · mit Funkverlauf.</p>
+      <div class="note-actions">
+        <button type="button" class="quiet" [disabled]="noteBusy()" (click)="closeNote()">Abbrechen</button>
+        <button type="submit" class="primary" [disabled]="!noteDraft().trim() || noteBusy() || !cloud.ready()">
+          {{ noteBusy() ? 'Wird gespeichert …' : 'Speichern' }}
+        </button>
+      </div>
+    </form>
+    }
+    @if (notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
+    @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
+    <p class="feedback" role="status">{{ noteStatus() }}</p>
+    } @else {
+    <section class="card" aria-labelledby="start-title">
+      <h2 id="start-title">Was möchtest du üben?</h2>
+      <p class="context">Sprich laut, decke die Musterlösung auf und bewerte dich selbst.</p>
+      @if (problem()) {
+      <p class="notice" role="alert">{{ problem() }}</p>
+      }
+      <div class="actions start-actions" role="group" aria-label="Training und Notizen">
+        <button #nextAction type="button" class="primary" (click)="begin('arrival')">Anflug</button>
+        <button type="button" class="primary" (click)="begin('departure')">Abflug</button>
+        <button #notesButton type="button" class="quiet outline" (click)="openNotesPanel()">
+          Notizen @if (shownNotes().notes.length) { <span class="badge">{{ shownNotes().notes.length }}</span> }
+        </button>
+      </div>
+    </section>
+    }
+  </main>
+
+  <footer>Nur zum Üben. Keine reale Flugvorbereitung.</footer>
+</div>
