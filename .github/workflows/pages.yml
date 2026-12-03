@@ -16,6 +16,7 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
       - uses: actions/checkout@v4
 
@@ -27,12 +28,11 @@ jobs:
 
       - run: npm install --global npm@latest
       - run: node -v && npm -v
-      - run: npm install
 
       - uses: actions/configure-pages@v5
         id: pages
 
-      - run: npm ci
+      - run: npm install
 
       - run: npx ng build --configuration production --output-path dist/pages --base-href "${{ steps.pages.outputs.base_path }}/"
 
