@@ -1,4 +1,4 @@
-import type { Direction } from './app.models';
+import type { Direction } from '../app.models';
 
 export const NOTES_KEY = 'bzf-trainer.uebungsnotizen.v1';
 export const NOTE_LIMIT = 1500;

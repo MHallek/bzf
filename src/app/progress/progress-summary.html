@@ -1,0 +1,79 @@
+@let data = metrics();
+<div class="metrics" aria-label="Kennzahlen zum Lernstand">
+  <article class="metric">
+    <h3>Erfolgsquote</h3>
+    <p class="metric-number">{{ data.accuracy === null ? '–' : data.accuracy + ' %' }}</p>
+    <p>{{ number.format(data.correct) }} richtig · {{ number.format(data.wrong) }} falsch</p>
+    @if (data.accuracy !== null) {
+    <div class="ratio-bar" aria-hidden="true"><span [style.width.%]="data.accuracy"></span></div>
+    }
+    <p class="comparison">7 Tage: {{ data.recentAccuracy === null ? '–' : data.recentAccuracy + ' %' }} · davor: {{
+      data.previousAccuracy === null ? '–' : data.previousAccuracy + ' %' }}</p>
+  </article>
+  <article class="metric">
+    <h3>Fehlerfreie Flüge</h3>
+    <p class="metric-number">{{ number.format(data.perfect) }}</p>
+    <p>von {{ number.format(data.completed) }} abgeschlossenen Flügen</p>
+    <p class="comparison">Anflug: {{ number.format(data.split.arrival.perfect) }} · Abflug: {{
+      number.format(data.split.departure.perfect) }}</p>
+  </article>
+  <article class="metric">
+    <h3>Bewertete Funkschritte</h3>
+    <p class="metric-number">{{ number.format(data.rated) }}</p>
+    <p>seit Beginn der Erfassung</p>
+    <p class="comparison">7 Tage: {{ number.format(data.recentRated) }} · davor: {{ number.format(data.previousRated) }}
+    </p>
+  </article>
+  <article class="metric">
+    @if (personal()) {
+    <h3>Aktuelle Übungsserie</h3>
+    <p class="metric-number">{{ number.format(data.streak) }}</p>
+    <p>aufeinanderfolgende Übungstage</p>
+    } @else {
+    <h3>Aktive Konten</h3>
+    <p class="metric-number">{{ number.format(data.activeUsers) }}</p>
+    <p>mit Bewertungen in den letzten 7 Tagen</p>
+    }
+    <p class="comparison">An {{ number.format(data.activeLastSeven) }} von 7 Tagen geübt</p>
+  </article>
+</div>
+
+@if (data.rated) {
+<section class="chart" aria-label="Übungsaktivität und Auswertung je Flugart">
+  <div class="chart-part">
+    <h3>Aktivität · 14 Tage</h3>
+    <p>Bewertete Funkschritte je Tag · heute läuft noch</p>
+    <ol class="day-bars">
+      @for (day of data.activity; track day.day; let last = $last) {
+      <li [class.today]="last" [attr.title]="day.date + ': ' + number.format(day.count)"
+        [attr.aria-label]="day.date + ': ' + number.format(day.count) + ' Bewertungen'">
+        <span class="day-value" aria-hidden="true">{{ day.count ? number.format(day.count) : '–' }}</span>
+        <span class="day-track" aria-hidden="true"><span class="day-fill" [style.height.%]="day.height"></span></span>
+        <span class="day-text" aria-hidden="true">{{ day.label }}</span>
+      </li>
+      }
+    </ol>
+  </div>
+  <div class="chart-part">
+    <h3>Anflug und Abflug</h3>
+    @for (flight of formats; track flight.id) {
+    @let summary = data.split[flight.id];
+    @let total = summary.correct + summary.wrong;
+    <div class="flight-row">
+      <p><strong>{{ flight.label }}</strong><span>{{ number.format(summary.correct) }} richtig · {{
+          number.format(summary.wrong) }} falsch</span></p>
+      @if (total > 0) {
+      <div class="ratio-bar" aria-hidden="true"><span [style.width.%]="100 * summary.correct / total"></span></div>
+      }
+      <p>{{ number.format(summary.perfect) }} von {{ number.format(summary.completed) }} fertigen Flügen fehlerfrei</p>
+    </div>
+    }
+  </div>
+</section>
+} @else {
+<p class="metrics-foot">Noch keine gespeicherten Bewertungen.</p>
+}
+<p class="metrics-foot">Die Quote basiert auf deiner bzw. der jeweiligen Selbsteinschätzung. Ein Flug gilt als
+  fehlerfrei,
+  wenn er beendet und jeder Pilotenschritt in demselben Konto als „Richtig“ bewertet wurde. Übungstage: Zeitzone Berlin.
+</p>

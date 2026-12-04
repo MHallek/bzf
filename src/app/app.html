@@ -1,171 +1,292 @@
-<div class="shell">
+<div class="shell" [class.dashboard-shell]="panel() !== null && !headerPanel()">
   <header class="topbar">
     <h1>BZF-Trainer <span>EDDK</span></h1>
-    <button type="button" class="quiet" [attr.aria-pressed]="audio()" aria-label="Sprachausgabe"
-      (click)="toggleAudio()">Ton {{ audio() ? 'an' : 'aus' }}</button>
-  </header>
-
-  <ng-template #authForm>
-    <form (submit)="submitAuth($event, authEmail.value, authPassword)">
-      @if (authMode() === 'register') {
-      <p class="note-meta">Neue Konten brauchen eine Freigabe, bevor sie gemeinsame Notizen lesen oder speichern können.
-      </p>
+    <div class="header-actions">
+      <button type="button" class="quiet" [attr.aria-pressed]="audio()" aria-label="Sprachausgabe"
+        (click)="toggleAudio()">Ton {{ audio() ? 'an' : 'aus' }}</button>
+      <button #headerButton type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
+        (click)="openHeaderPanel()">{{ auth.account() ? 'Konto' : 'Login' }}</button>
+      @if (auth.account()) {
+      <button type="button" class="quiet" [disabled]="authBusy() || boardBusy() || noteBusy()"
+        (click)="signOut()">Logout</button>
       }
-      <label for="notes-auth-email">E-Mail</label>
-      <input #authEmail id="notes-auth-email" type="email" required autocomplete="username" [readOnly]="authBusy()">
-      <label for="notes-auth-password">Passwort @if (authMode() === 'register') { (mindestens 8 Zeichen) }</label>
-      <input #authPassword id="notes-auth-password" type="password" required [readOnly]="authBusy()"
-        [attr.minlength]="authMode() === 'register' ? 8 : null"
-        [attr.autocomplete]="authMode() === 'register' ? 'new-password' : 'current-password'">
-      <button type="submit" class="primary" [disabled]="authBusy()">
-        {{ authMode() === 'register' ? 'Konto erstellen' : 'Anmelden' }}
-      </button>
-      <button type="button" class="quiet outline" [disabled]="authBusy()" (click)="switchAuthMode(authPassword)">
-        {{ authMode() === 'register' ? 'Zur Anmeldung' : 'Registrieren' }}
-      </button>
-    </form>
+    </div>
+  </header>
+  @if (logoutError()) {
+  <p class="notice global-notice" role="alert">{{ logoutError() }}</p>
+  }
+
+  <ng-template #notesList>
+    @if (filteredNotes().length) {
+    <ul class="note-list" aria-label="Übungsnotizen">
+      @for (note of filteredNotes(); track note.id) {
+      @let history = runFor(note.runId);
+      <li class="note-item">
+        <p class="note-meta">
+          @if (noteAuthor(note.id); as author) {
+          <span class="author-name"><span class="author-dot" aria-hidden="true"
+              [style.background-color]="author.color"></span>{{ author.name }}</span> ·
+          }
+          @if (history) { {{ history.direction === 'arrival' ? 'Anflug' : 'Abflug' }} · }
+          <time [attr.datetime]="note.createdAt">{{ formatNoteDate(note.createdAt) }}</time>
+          @if (note.step; as step) { · Schritt {{ step }} }
+        </p>
+        @if (editingId() === note.id) {
+        <form class="note-form edit-form" (submit)="saveEditedNote($event, note.id)">
+          <label [attr.for]="'edit-' + note.id">Notiz bearbeiten</label>
+          <textarea #editText [id]="'edit-' + note.id" rows="3" [value]="editDraft()" required
+            [attr.maxlength]="noteLimit" [readOnly]="boardBusy()" (input)="editDraft.set(editText.value)"></textarea>
+          <div class="note-actions">
+            <button type="button" class="quiet" [disabled]="boardBusy()" (click)="cancelEditNote()">Abbrechen</button>
+            <button type="submit" class="primary" [disabled]="boardBusy() || !editDraft().trim()">Speichern</button>
+          </div>
+        </form>
+        } @else {
+        <p class="note-text">{{ note.text }}</p>
+        }
+        @if (history) {
+        <details class="note-history">
+          <summary>Funkverlauf ({{ history.steps.length }})</summary>
+          <p class="note-meta">
+            @switch (history.status) {
+            @case ('completed') { Übung abgeschlossen }
+            @case ('stopped') { Übung vorzeitig beendet }
+            @default { Zuletzt gespeicherter Stand }
+            }
+          </p>
+          <ol class="history-list">
+            @for (step of history.steps; track $index) {
+            <li [class.marked-step]="note.step === $index + 1">
+              <p><strong>{{ step.title }}</strong>
+                @if (note.step === $index + 1) { <span class="step-tag">Zu dieser Notiz</span> }
+              </p>
+              @if (step.atc) { <p><b>{{ step.station }}:</b> {{ step.atc }}</p> }
+              @if (step.context) { <p class="note-meta">{{ step.context }}</p> }
+              @if (step.model) { <p><b>Musterlösung:</b> {{ step.model }}</p> }
+              @if (step.rating) {
+              <p class="note-meta">Selbst bewertet: {{ step.rating === 'correct' ? 'Richtig' : 'Falsch' }}</p>
+              }
+            </li>
+            }
+          </ol>
+        </details>
+        }
+        @if (editingId() !== note.id && (!auth.account() || cloud.canDelete(note.id))) {
+        <div class="note-actions">
+          @if (auth.account()) {
+          <button type="button" class="quiet outline" [disabled]="boardBusy() || authBusy()"
+            (click)="beginEditNote(note.id, note.text)">Bearbeiten</button>
+          }
+          <button type="button" class="quiet" [disabled]="boardBusy() || authBusy()"
+            (click)="deleteNote(note.id)">Abhaken &amp; löschen</button>
+        </div>
+        }
+      </li>
+      }
+    </ul>
+    } @else {
+    <p class="context">Keine offenen Notizen.</p>
+    }
   </ng-template>
 
   <main>
-    @let account = cloud.account();
+    @let account = auth.account();
     @let current = turn();
-    @if (notesPanel()) {
-    <section class="card" aria-labelledby="notes-title">
-      <div class="panel-head">
-        <h2 #notesHeading id="notes-title" tabindex="-1">Übungsnotizen</h2>
-        <button type="button" class="quiet" (click)="closeNotesPanel()">Zur Auswahl</button>
-      </div>
-      @if (cloud.invalidConfig) {
-      <p class="notice" role="alert">Supabase ist nicht korrekt konfiguriert. Gemeinsame Notizen sind nicht verfügbar.
-      </p>
+    @if (headerPanel() === 'auth' && !account) {
+    <app-auth-dialog (closed)="closeHeaderPanel()" />
+    } @else if (headerPanel() === 'account' && account) {
+    <app-account-dialog (closed)="closeHeaderPanel()" (saved)="cloud.profileUpdated()" />
+    } @else if (panel(); as view) {
+    <nav class="dashboard-nav" aria-label="Trainer-Bereiche">
+      <button type="button" class="quiet" (click)="closeNotesPanel()">← Zur Auswahl</button>
+      <button type="button" class="quiet outline" [attr.aria-current]="view === 'mine' ? 'page' : null"
+        (click)="openNotesPanel('mine')">Fortschritt</button>
+      @if (isOwner()) {
+      <button type="button" class="quiet outline" [attr.aria-current]="view === 'admin' ? 'page' : null"
+        (click)="openNotesPanel('admin')">Admin</button>
       }
-      @if (cloud.configured && !cloud.ready()) {
-      <p class="context" role="status">Anmeldung wird geprüft …</p>
-      } @else if (account) {
-      <div class="sharing-bar">
-        <p class="context">Gemeinsame Notizen · {{ account.email }}</p>
-        <button type="button" class="quiet" [disabled]="authBusy() || boardBusy()" (click)="signOut()">Abmelden</button>
-      </div>
-      @if (cloud.access() && notes().notes.length) {
-      <div class="sharing-bar">
-        <p class="note-meta">{{ notes().notes.length }} lokale Notiz(en). Beim Teilen wird der Funkverlauf mitgesendet.
-        </p>
-        <button type="button" class="quiet outline" [disabled]="authBusy() || boardBusy()"
-          (click)="importLocalNotes()">Lokale Notizen teilen</button>
-      </div>
-      }
-      } @else {
-      @if (notes().notes.length) {
-      <p class="context">Hier siehst du deine früheren Notizen aus diesem Browser.</p>
-      }
-      @if (cloud.configured) {
-      <details class="sharing-login">
-        <summary>Für gemeinsame Notizen anmelden</summary>
-        <ng-container [ngTemplateOutlet]="authForm"></ng-container>
-      </details>
-      }
-      }
-      @if (authError()) { <p class="notice" role="alert">{{ authError() }}</p> }
-      @if (authMessage()) { <p class="context" role="status">{{ authMessage() }}</p> }
-      @if (sharedActionError()) { <p class="notice" role="alert">{{ sharedActionError() }}</p> }
-      @if (cloud.boardError()) { <p class="notice" role="alert">{{ cloud.boardError() }}</p> }
-      @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
-      @if (!cloud.account() && notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
-      @if (!cloud.ready() || cloud.loading()) {
-      @if (cloud.loading()) { <p class="context" role="status">Gemeinsame Notizen werden geladen …</p> }
-      } @else if (!shownNotes().notes.length) {
-      @if (!cloud.account() || (cloud.access() && !cloud.boardError())) {
-      <p class="context">Hier sind keine offenen Notizen. Im Flug findest du „Notiz zum Verlauf“.</p>
-      }
-      } @else {
-      <ul class="note-list" aria-label="Offene Übungsnotizen">
-        @for (note of shownNotes().notes; track note.id) {
-        @let history = runFor(note.runId);
-        <li class="note-item">
-          @if (history) {
-          <p class="note-meta">
-            {{ history.direction === 'arrival' ? 'Anflug' : 'Abflug' }} ·
-            <time [attr.datetime]="note.createdAt">{{ formatNoteDate(note.createdAt) }}</time>
-            @if (note.step; as step) { · Schritt {{ step }} }
-          </p>
-          } @else {
-          <p class="note-meta"><time [attr.datetime]="note.createdAt">{{ formatNoteDate(note.createdAt) }}</time></p>
+    </nav>
+    <section class="card dashboard-card" aria-labelledby="dashboard-title">
+      <div class="panel-head dashboard-head">
+        <div>
+          <p class="eyebrow">{{ view === 'admin' && isOwner() ? 'OWNER · TRAINERÜBERSICHT' : 'DEIN TRAINING' }}</p>
+          <h2 #notesHeading id="dashboard-title" tabindex="-1">{{ view === 'admin' && isOwner() ? 'Admin' :
+            'Fortschritt' }}</h2>
+          @if (cloud.loadedAt(); as stamp) {
+          <p class="note-meta dashboard-stamp">Datenstand: {{ formatNoteDate(stamp) }} · Supabase</p>
           }
-          <p class="note-text">{{ note.text }}</p>
-          @if (history) {
-          <details class="note-history">
-            <summary>Funkverlauf ({{ history.steps.length }})</summary>
-            <p class="note-meta">
-              @switch (history.status) {
-              @case ('completed') { Übung abgeschlossen }
-              @case ('stopped') { Übung vorzeitig beendet }
-              @default { Zuletzt gespeicherter Stand }
-              }
-            </p>
-            <ol class="history-list">
-              @for (step of history.steps; track $index) {
-              <li [class.marked-step]="note.step === $index + 1">
-                <p><strong>{{ step.title }}</strong>
-                  @if (note.step === $index + 1) { <span class="step-tag">Zu dieser Notiz</span> }
-                </p>
-                @if (step.atc) { <p><b>{{ step.station }}:</b> {{ step.atc }}</p> }
-                @if (step.context) { <p class="note-meta">{{ step.context }}</p> }
-                @if (step.model) { <p><b>Musterlösung:</b> {{ step.model }}</p> }
-                @if (step.rating) {
-                <p class="note-meta">Selbst bewertet: {{ step.rating === 'correct' ? 'Richtig' : 'Falsch' }}</p>
-                }
-              </li>
-              }
-            </ol>
-          </details>
-          }
-          @if (!cloud.account() || cloud.canDelete(note.id)) {
-          <div class="note-actions">
-            <button type="button" class="quiet" [disabled]="boardBusy() || authBusy()"
-              (click)="deleteNote(note.id)">Abhaken &amp; löschen</button>
-          </div>
-          }
-        </li>
+        </div>
+        @if (account && (view === 'mine' || isOwner())) {
+        <button type="button" class="quiet outline" [disabled]="cloud.loading()"
+          (click)="cloud.refresh()">Aktualisieren</button>
         }
-      </ul>
+      </div>
+      @if (!auth.ready()) {
+      <p class="context" role="status">Anmeldung wird geprüft …</p>
+      } @else if (!account) {
+      <p class="context">Melde dich an, um deinen Lernstand und deine Notizen auf mehreren Geräten zu sehen.</p>
+      @if (auth.configured) {
+      <div class="actions"><button type="button" class="primary" (click)="openHeaderPanel()">Login oder
+          Registrierung</button></div>
+      } @else {
+      <p class="notice" role="status">Supabase ist für diese Installation nicht eingerichtet.</p>
       }
+      @if (notes().notes.length) {
+      <h3 class="dash-subtitle">Notizen aus diesem Browser</h3>
+      <ng-container [ngTemplateOutlet]="notesList"></ng-container>
+      }
+      } @else if (view === 'admin' && !isOwner()) {
+      <p class="notice" role="status">Der Admin-Bereich ist nur für den Owner verfügbar.</p>
+      } @else if (auth.trainingBlocked()) {
+      <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen und Fortschritt ist für dein Konto gesperrt.
+        An- und Abflüge kannst du weiterhin üben.</p>
+      } @else {
+      @if (cloud.progressWriteError()) {
+      <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
+      } @else if (cloud.progressPending()) {
+      <p class="context note-meta" role="status">Neue Bewertungen werden synchronisiert …</p>
+      }
+      @if (cloud.boardError()) { <p class="notice" role="alert">{{ cloud.boardError() }}</p> }
+      @if (cloud.loading()) { <p class="context" role="status">Fortschritt und Notizen werden geladen …</p> }
+      @if (metrics(); as report) {
+      @if (view === 'admin') {
+      <div class="admin-filter">
+        <label for="admin-profile">Nutzer filtern</label>
+        <select #userFilter id="admin-profile" [value]="adminFilter()" (change)="setAdminFilter(userFilter.value)">
+          <option value="">Alle Nutzer</option>
+          @for (person of profiles(); track person.user_id) {
+          <option [value]="person.user_id" [selected]="adminFilter() === person.user_id">{{ person.display_name }} · {{
+            person.color_slot }}{{ person.training_enabled ? '' : ' · Gesperrt' }}</option>
+          }
+        </select>
+      </div>
+      @if (!adminFilter()) {
+      <p class="context note-meta">{{ numberFormat.format(report.activeUsers) }} von {{
+        numberFormat.format(profiles().length) }} Konten in den letzten 7 Tagen aktiv.</p>
+      }
+      }
+      <app-progress-summary [metrics]="report" [personal]="view === 'mine' || !!adminFilter()"></app-progress-summary>
+      @if (view === 'admin' && !adminFilter() && adminUsers().length) {
+      <h3 class="dash-subtitle">Nutzerübersicht</h3>
+      <div class="admin-table-scroll" tabindex="0" role="region" aria-label="Statistiken je Nutzer">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th scope="col">Nutzer</th>
+              <th scope="col">Bewertet</th>
+              <th scope="col">Richtig</th>
+              <th scope="col">Fehlerfrei / fertig</th>
+              <th scope="col">Offene Notizen</th>
+              <th scope="col">Zugriff &amp; Profil</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of adminUsers(); track entry.profile.user_id) {
+            <tr>
+              <th scope="row"><button type="button" class="quiet user-link"
+                  (click)="setAdminFilter(entry.profile.user_id)">
+                  <span class="author-name"><span class="author-dot"
+                      [style.background-color]="profileColor(entry.profile.color_slot)" aria-hidden="true"></span>{{
+                    entry.profile.display_name }}</span>
+                  <span class="note-meta">{{ entry.profile.access_level === 'owner' ? 'Owner' : 'Member' }} · {{
+                    entry.profile.color_slot }}</span>
+                </button></th>
+              <td>{{ numberFormat.format(entry.progress.rated) }}</td>
+              <td>{{ entry.progress.accuracy === null ? '–' : entry.progress.accuracy + ' %' }}</td>
+              <td>{{ numberFormat.format(entry.progress.perfect) }} / {{ numberFormat.format(entry.progress.completed)
+                }}</td>
+              <td>{{ numberFormat.format(entry.notes) }}</td>
+              <td>
+                @if (entry.profile.access_level === 'member') {
+                <div class="admin-member-actions">
+                  <span class="admin-access" [class.blocked]="!entry.profile.training_enabled">{{
+                    entry.profile.training_enabled ? 'Aktiv' : 'Gesperrt' }}</span>
+                  <button #editMemberButton type="button" class="quiet outline" [disabled]="!!editingMember()"
+                    [attr.aria-label]="'Member ' + entry.profile.display_name + ' bearbeiten'"
+                    (click)="openMemberEditor(entry.profile.user_id, editMemberButton)">Bearbeiten</button>
+                </div>
+                } @else { <span class="note-meta">—</span> }
+              </td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      }
+      @if (view === 'admin') {
+      @if (selectedAdminProfile(); as person) {
+      @if (person.access_level === 'member') {
+      <div class="admin-member-actions admin-member-filtered">
+        <span class="admin-access" [class.blocked]="!person.training_enabled">{{ person.training_enabled ? 'Aktiv' :
+          'Gesperrt' }}</span>
+        <button #editFilteredMember type="button" class="quiet outline" [disabled]="!!editingMember()"
+          (click)="openMemberEditor(person.user_id, editFilteredMember)">Member bearbeiten</button>
+      </div>
+      }
+      }
+      @if (editingMember(); as person) {
+      <app-admin-member-editor [profile]="person" (cancelled)="closeMemberEditor()" (saved)="memberSaved($event)" />
+      }
+      <div class="admin-status" role="status">{{ adminStatus() }}</div>
+      }
+      <section class="dash-notes" aria-labelledby="dash-notes-title">
+        <div class="panel-head">
+          <h3 class="dash-subtitle" id="dash-notes-title">{{ view === 'admin' ? 'Übungsnotizen' : 'Meine Übungsnotizen'
+            }}</h3>
+          <span class="badge">{{ numberFormat.format(filteredNotes().length) }}</span>
+        </div>
+        @if (view === 'admin' && filteredNotes().length) {
+        <p class="note-meta">Der Farbpunkt kennzeichnet den Ersteller.</p>
+        }
+        @if (view === 'mine' && auth.access() && notes().notes.length) {
+        <div class="sharing-bar">
+          <p class="note-meta">{{ notes().notes.length }} frühere Notiz(en) in diesem Browser.</p>
+          <button type="button" class="quiet outline" [disabled]="authBusy() || boardBusy()"
+            (click)="importLocalNotes()">Ins Konto übernehmen</button>
+        </div>
+        }
+        <ng-container [ngTemplateOutlet]="notesList"></ng-container>
+      </section>
+      }
+      @if (sharedActionError()) { <p class="notice" role="alert">{{ sharedActionError() }}</p> }
+      @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
+      }
+      @if (!account && notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
       <p class="feedback" role="status">{{ noteStatus() }}</p>
     </section>
+    } @else if (noteGate() && auth.configured && auth.ready() && !account) {
+    <app-auth-dialog #noteLogin [inTraining]="true" (closed)="cancelNoteAccess()" />
     } @else if (noteGate()) {
     <section class="card" aria-labelledby="note-auth-title">
       <div class="panel-head">
         <h2 #gateHeading id="note-auth-title" tabindex="-1">Notiz zum Verlauf</h2>
         <button type="button" class="quiet" [disabled]="authBusy()" (click)="cancelNoteAccess()">Zur Übung</button>
       </div>
-      @if (!cloud.configured) {
+      @if (!auth.configured) {
       <p class="notice" role="alert">Die Anmeldung für Notizen ist nicht eingerichtet. Die Übung kannst du ohne
         Anmeldung fortsetzen.</p>
-      } @else if (!cloud.ready()) {
+      } @else if (!auth.ready()) {
       <p class="context" role="status">Anmeldung wird geprüft …</p>
       } @else if (account) {
       @if (noteGateStatus() === 'checking') {
-      <p class="context" role="status">Notizfreigabe wird geprüft …</p>
+      <p class="context" role="status">Konto wird geprüft …</p>
       } @else {
-      @if (noteGateStatus() === 'unapproved') {
-      <p class="notice" role="status">Dein Konto ist angemeldet, aber noch nicht für gemeinsame Notizen freigeschaltet.
-        Bitte den Betreiber um die Freigabe.</p>
+      @if (noteGateStatus() === 'unapproved' && auth.trainingBlocked()) {
+      <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen ist für dein Konto gesperrt. Die Übung kannst
+        du fortsetzen.</p>
+      } @else if (noteGateStatus() === 'unapproved') {
+      <p class="notice" role="status">Deinem Konto fehlt das Trainerprofil. Lade es erneut oder bitte den Betreiber, die
+        Einrichtung zu prüfen.</p>
       } @else {
       <p class="notice" role="alert">Die Freigabe konnte nicht geprüft werden. Bitte versuch es erneut.</p>
       }
       <div class="note-actions">
         <button type="button" class="quiet" [disabled]="authBusy()" (click)="signOut()">Abmelden</button>
-        <button type="button" class="primary" [disabled]="authBusy()" (click)="retryNoteAccess()">Freigabe
+        <button type="button" class="primary" [disabled]="authBusy()" (click)="retryNoteAccess()">Konto erneut
           prüfen</button>
       </div>
       }
-      } @else {
-      <p class="context">Melde dich an, um eine Notiz zum aktuellen Verlauf zu speichern.</p>
-      <div class="sharing-login">
-        <ng-container [ngTemplateOutlet]="authForm"></ng-container>
-      </div>
       }
-      @if (authError()) { <p class="notice" role="alert">{{ authError() }}</p> }
-      @if (authMessage()) { <p class="context" role="status">{{ authMessage() }}</p> }
     </section>
     } @else if (current) {
     <section class="card" aria-labelledby="turn-title">
@@ -173,6 +294,12 @@
 
       @if (current.kind === 'done') {
       <p class="summary">{{ result().correct }} richtig · {{ result().wrong }} falsch</p>
+      @if (!account) {
+      <p class="context note-meta">Ohne Login wird dieser Flug nicht als kompletter Durchlauf gespeichert.</p>
+      }
+      @if (cloud.progressWriteError()) {
+      <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
+      }
       <div class="actions">
         <button #nextAction type="button" class="primary" [disabled]="noteBusy()" (click)="reset()">Zur Auswahl</button>
       </div>
@@ -231,10 +358,10 @@
       </p>
       <textarea #noteInput id="note-text" rows="3" [attr.maxlength]="noteLimit" [value]="noteDraft()"
         aria-describedby="note-context" [readOnly]="noteBusy()" (input)="noteDraft.set(noteInput.value)"></textarea>
-      <p class="note-meta">Für freigeschaltete Konten sichtbar · mit Funkverlauf.</p>
+      <p class="note-meta">Nur für dich und den Owner sichtbar · mit Funkverlauf.</p>
       <div class="note-actions">
         <button type="button" class="quiet" [disabled]="noteBusy()" (click)="closeNote()">Abbrechen</button>
-        <button type="submit" class="primary" [disabled]="!noteDraft().trim() || noteBusy() || !cloud.ready()">
+        <button type="submit" class="primary" [disabled]="!noteDraft().trim() || noteBusy() || !auth.ready()">
           {{ noteBusy() ? 'Wird gespeichert …' : 'Speichern' }}
         </button>
       </div>
@@ -250,12 +377,14 @@
       @if (problem()) {
       <p class="notice" role="alert">{{ problem() }}</p>
       }
-      <div class="actions start-actions" role="group" aria-label="Training und Notizen">
+      <div class="actions start-actions" [class.start-owner]="isOwner()" role="group"
+        aria-label="Training und Fortschritt">
         <button #nextAction type="button" class="primary" (click)="begin('arrival')">Anflug</button>
         <button type="button" class="primary" (click)="begin('departure')">Abflug</button>
-        <button #notesButton type="button" class="quiet outline" (click)="openNotesPanel()">
-          Notizen @if (shownNotes().notes.length) { <span class="badge">{{ shownNotes().notes.length }}</span> }
-        </button>
+        <button #notesButton type="button" class="quiet outline" (click)="openNotesPanel('mine')">Fortschritt</button>
+        @if (isOwner()) {
+        <button type="button" class="quiet outline" (click)="openNotesPanel('admin')">Admin</button>
+        }
       </div>
     </section>
     }

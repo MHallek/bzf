@@ -1,4 +1,4 @@
-import type { Lang } from './app.models';
+import type { Lang } from '../app.models';
 const alphabet = 'Alfa Bravo Charlie Delta Echo Foxtrot Golf Hotel India Juliett Kilo Lima Mike November Oscar Papa Quebec Romeo Sierra Tango Uniform Victor Whiskey X-Ray Yankee Zulu'.split(' ');
 const digits = { de: 'null eins zwo drei vier fünf sechs sieben acht neun'.split(' '), en: 'zero one two tree four fife six seven eight niner'.split(' ') };
 export function spokenRadio(text: string, lang: Lang): string {

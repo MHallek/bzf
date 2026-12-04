@@ -1,0 +1,132 @@
+:host {
+  display: block;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+.account-card {
+  padding: clamp(1.1rem, 5vw, 2rem);
+  border: 1px solid #2c4058;
+  border-radius: 1rem;
+  background: #101d2e;
+  overflow-wrap: anywhere;
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+}
+
+.panel-head button {
+  flex-shrink: 0;
+}
+
+h2,
+p {
+  margin: 0;
+}
+
+h2 {
+  font-size: clamp(1.3rem, 4vw, 1.65rem);
+  line-height: 1.24;
+  letter-spacing: -.02em;
+}
+
+.context,
+.notice {
+  margin-top: .85rem;
+}
+
+.context,
+.meta {
+  color: #b6c6da;
+}
+
+.meta {
+  font-size: .85rem;
+}
+
+.notice {
+  color: #ffbfba;
+}
+
+form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: .55rem;
+  max-width: 24rem;
+  margin-top: .85rem;
+}
+
+label {
+  font-weight: 650;
+}
+
+input {
+  min-width: 0;
+  width: 100%;
+  padding: .55rem .65rem;
+  min-height: 2.75rem;
+  border: 1px solid #486282;
+  border-radius: .5rem;
+  background: #0b1727;
+  color: #ebf1fa;
+  font: inherit;
+}
+
+.form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-top: .35rem;
+}
+
+button {
+  min-height: 2.75rem;
+  padding: .45rem .75rem;
+  border: 1px solid transparent;
+  border-radius: .55rem;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 2px solid #f0f5fd;
+  outline-offset: 3px;
+}
+
+button:disabled {
+  opacity: .6;
+  cursor: not-allowed;
+}
+
+.primary {
+  color: #061525;
+  background: #a2ccff;
+}
+
+.primary:hover:not(:disabled) {
+  background: #bfddff;
+}
+
+.quiet {
+  color: #b9c9df;
+  background: transparent;
+  font-size: .875rem;
+}
+
+.quiet:hover:not(:disabled) {
+  background: #1a2b41;
+}
+
+.outline {
+  border-color: #3a4f69;
+}

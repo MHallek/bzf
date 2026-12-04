@@ -1,0 +1,36 @@
+<section class="account-card" aria-labelledby="account-title">
+  <div class="panel-head">
+    <h2 #heading id="account-title" tabindex="-1">Dein Konto</h2>
+    <button type="button" class="quiet" [disabled]="auth.busy()" (click)="closed.emit()">Zurück</button>
+  </div>
+  @if (auth.account(); as account) {
+  <p class="context">{{ account.email }} @if (auth.access(); as role) { · {{ role === 'owner' ? 'Owner' : 'Member' }} }
+    @else if (auth.trainingBlocked()) { · Member }</p>
+  @if (auth.access()) {
+  <form (submit)="save($event, name.value)">
+    <label for="profile-name">Benutzername</label>
+    <input #name id="profile-name" type="text" required minlength="2" maxlength="40" autocomplete="nickname"
+      [value]="auth.profileName()" [readOnly]="auth.busy()">
+    <div class="form-actions">
+      <button type="submit" class="primary" [disabled]="auth.busy()">Benutzernamen speichern</button>
+    </div>
+  </form>
+  <p class="meta context">Der Owner sieht deinen Benutzernamen, deine Übungsdaten und deine Notizen. Andere Member haben
+    darauf keinen Zugriff.</p>
+  } @else if (auth.trainingBlocked()) {
+  <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen und Fortschritt ist gesperrt. An- und Abflüge
+    kannst du weiterhin üben.</p>
+  } @else if (loading()) {
+  <p class="context" role="status">Profil wird geladen …</p>
+  }
+  @if (loadError()) {
+  <p class="notice" role="alert">{{ loadError() }}</p>
+  <div class="form-actions">
+    <button type="button" class="quiet outline" [disabled]="loading() || auth.busy()" (click)="loadProfile()">Erneut
+      laden</button>
+  </div>
+  }
+  }
+  @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
+  @if (status()) { <p class="context" role="status">{{ status() }}</p> }
+</section>

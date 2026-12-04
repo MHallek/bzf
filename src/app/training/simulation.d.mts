@@ -1,4 +1,4 @@
-import type { Choice, Frame, Preset, Direction, Station, SimConfig, SimState } from './app.models';
+import type { Choice, Frame, Preset, Direction, Station, SimConfig, SimState } from '../app.models';
 export const CHANNELS: Readonly<Record<Station, string>>;
 export const STATIONS: Readonly<Record<Station, string>>;
 export function presets(direction: Direction): Preset[];

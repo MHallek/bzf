@@ -1,0 +1,24 @@
+<section class="account-card" aria-labelledby="admin-edit-member-title">
+  <div class="panel-head">
+    <h2 id="admin-edit-member-title">Member bearbeiten</h2>
+    <span class="meta">Profil {{ profile().color_slot }}</span>
+  </div>
+  <form (submit)="save($event)">
+    <label for="admin-edit-member-name">Benutzername</label>
+    <input #nameInput id="admin-edit-member-name" type="text" required minlength="2" maxlength="40" autocomplete="off"
+      [value]="name()" [readOnly]="busy()" (input)="nameDraft.set(nameInput.value)">
+    <label class="permission" for="admin-edit-member-enabled">
+      <input #enabledInput id="admin-edit-member-enabled" type="checkbox" [checked]="enabled()" [disabled]="busy()"
+        aria-describedby="admin-edit-member-access-hint" (change)="accessDraft.set(enabledInput.checked)">
+      Zugriff auf gespeicherte Notizen und Fortschritt erlauben
+    </label>
+    <p class="meta" id="admin-edit-member-access-hint">Bei einer Sperre bleiben vorhandene Daten erhalten. Anmeldung und
+      Übungen ohne Speicherung bleiben möglich.</p>
+    @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
+    <div class="form-actions">
+      <button type="button" class="quiet outline" [disabled]="busy()" (click)="cancelled.emit()">Abbrechen</button>
+      <button type="submit" class="primary" [disabled]="busy() || !changed()">{{ busy() ? 'Wird gespeichert …' :
+        'Änderungen speichern' }}</button>
+    </div>
+  </form>
+</section>

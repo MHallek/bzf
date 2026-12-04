@@ -1,0 +1,33 @@
+@use '../account/account-panel';
+
+:host {
+  margin-block: 1rem;
+}
+
+h2 {
+  font-size: clamp(1.1rem, 3vw, 1.3rem);
+}
+
+form {
+  max-width: 32rem;
+}
+
+.permission {
+  display: flex;
+  align-items: flex-start;
+  gap: .6rem;
+  margin-top: .45rem;
+  padding: .25rem 0;
+  line-height: 1.45;
+  cursor: pointer;
+}
+
+.permission input {
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
+  min-height: 0;
+  margin: .15rem 0 0;
+  padding: 0;
+  accent-color: #a2ccff;
+}
