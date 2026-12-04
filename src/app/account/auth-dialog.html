@@ -1,12 +1,40 @@
 <section class="account-card" aria-labelledby="auth-title">
   <div class="panel-head">
-    <h2 #heading id="auth-title" tabindex="-1">{{ mode() === 'register' ? 'Registrierung' : 'Login' }}</h2>
+    <h2 #heading id="auth-title" tabindex="-1">{{ recovery() ? 'Neues Passwort' : mode() === 'forgot' ? 'Passwort
+      vergessen' : mode() === 'register' ? 'Registrierung' : 'Login' }}</h2>
+    @if (recovery()) {
+    <button type="button" class="quiet" [disabled]="auth.busy()" (click)="cancelRecovery()">Abbrechen</button>
+    } @else {
     <button type="button" class="quiet" [disabled]="auth.busy()" (click)="closed.emit()">
       {{ inTraining() ? 'Zur Übung' : 'Zurück' }}
     </button>
+    }
   </div>
   @if (!auth.configured) {
   <p class="notice" role="alert">Die Anmeldung ist für diese Installation noch nicht eingerichtet.</p>
+  } @else if (recovery()) {
+  <form (submit)="savePassword($event, newPassword, repeatPassword)">
+    <label for="auth-new-password">Neues Passwort (mindestens 8 Zeichen)</label>
+    <input #newPassword id="auth-new-password" type="password" minlength="8" required autocomplete="new-password"
+      [readOnly]="auth.busy()">
+    <label for="auth-repeat-password">Neues Passwort wiederholen</label>
+    <input #repeatPassword id="auth-repeat-password" type="password" required autocomplete="new-password"
+      [readOnly]="auth.busy()">
+    <div class="form-actions">
+      <button type="submit" class="primary" [disabled]="auth.busy()">Passwort speichern</button>
+    </div>
+  </form>
+  } @else if (mode() === 'forgot') {
+  <form (submit)="sendReset($event, resetEmail.value)">
+    <label for="auth-reset-email">E-Mail</label>
+    <input #resetEmail id="auth-reset-email" type="email" required autocomplete="email" [value]="emailValue()"
+      [readOnly]="auth.busy()" (input)="emailValue.set(resetEmail.value)">
+    <div class="form-actions">
+      <button type="submit" class="primary" [disabled]="auth.busy()">Link anfordern</button>
+      <button type="button" class="quiet outline" [disabled]="auth.busy()" (click)="switchMode('login')">Zur
+        Anmeldung</button>
+    </div>
+  </form>
   } @else {
   @if (inTraining()) {
   <p class="context">Melde dich an, um eine Notiz zu diesem Funkschritt zu speichern.</p>
@@ -21,7 +49,8 @@
     <p id="auth-name-hint" class="meta">2 bis 40 Zeichen. Du meldest dich mit deiner E-Mail-Adresse an.</p>
     }
     <label for="auth-email">E-Mail</label>
-    <input #email id="auth-email" type="email" autocomplete="username" required [readOnly]="auth.busy()">
+    <input #email id="auth-email" type="email" autocomplete="username" required [readOnly]="auth.busy()"
+      [value]="emailValue()" (input)="emailValue.set(email.value)">
     <label for="auth-password">Passwort @if (mode() === 'register') { (mindestens 8 Zeichen) }</label>
     <input #password id="auth-password" type="password" required [readOnly]="auth.busy()"
       [attr.minlength]="mode() === 'register' ? 8 : null"
@@ -30,10 +59,15 @@
       <button type="submit" class="primary" [disabled]="auth.busy()">
         {{ mode() === 'register' ? 'Konto erstellen' : 'Anmelden' }}
       </button>
-      <button type="button" class="quiet outline" [disabled]="auth.busy()" (click)="switchMode(password)">
+      <button type="button" class="quiet outline" [disabled]="auth.busy()"
+        (click)="switchMode(mode() === 'register' ? 'login' : 'register', password)">
         {{ mode() === 'register' ? 'Zur Anmeldung' : 'Registrieren' }}
       </button>
     </div>
+    @if (mode() === 'login') {
+    <button type="button" class="quiet forgot-link" [disabled]="auth.busy()"
+      (click)="switchMode('forgot', password)">Passwort vergessen?</button>
+    }
   </form>
   }
   @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }

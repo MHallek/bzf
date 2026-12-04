@@ -13,6 +13,7 @@ import { AuthService } from './account/auth.service';
 import { AuthDialog } from './account/auth-dialog';
 import { AccountDialog } from './account/account-dialog';
 import { AdminMemberEditor } from './admin/admin-member-editor';
+import { AppPresence } from './admin/app-presence';
 import { profileColor } from './account/account-profile';
 import type { DashboardScope } from './notes/shared-notes';
 import { progressMetrics } from './progress/progress-metrics';
@@ -56,6 +57,7 @@ export class App implements OnDestroy {
   readonly noteLimit = NOTE_LIMIT;
   readonly auth = inject(AuthService);
   readonly cloud = inject(SharedNotes);
+  readonly presence = inject(AppPresence);
   private readonly logoutBusy = signal(false);
   readonly authBusy = computed(() => this.auth.busy() || this.logoutBusy());
   readonly logoutError = signal('');
@@ -106,6 +108,7 @@ export class App implements OnDestroy {
   readonly profileColor = profileColor;
   readonly noteBusy = signal(false);
   readonly boardBusy = signal(false);
+  readonly homeBusy = computed(() => this.noteBusy() || this.authBusy() || this.boardBusy());
   private readonly accessRetry = signal(0);
   readonly sharedActionError = signal('');
 
@@ -119,6 +122,7 @@ export class App implements OnDestroy {
 
   private readonly injector = inject(Injector);
   private readonly nextAction = viewChild<ElementRef<HTMLButtonElement>>('nextAction');
+  private readonly leaveDialog = viewChild<ElementRef<HTMLDialogElement>>('leaveDialog');
   private readonly noteButton = viewChild<ElementRef<HTMLButtonElement>>('noteButton');
   private readonly noteInput = viewChild<ElementRef<HTMLTextAreaElement>>('noteInput');
   private readonly gateHeading = viewChild<ElementRef<HTMLHeadingElement>>('gateHeading');
@@ -130,6 +134,7 @@ export class App implements OnDestroy {
 
   constructor() {
     this.loadNotes();
+    effect(() => this.presence.showAdmin(this.panel() === 'admin' && !this.headerPanel() && !this.adminFilter()));
     let previousAccount: string | null = null;
     effect(() => {
       const id = this.auth.account()?.id ?? null;
@@ -179,9 +184,28 @@ export class App implements OnDestroy {
     this.enter(start({ direction, lang: 'de', mode: 'oral', preset: 'random', seed }));
   }
 
-  reset(): void {
-    if (this.noteBusy()) return;
+  goHome(): void {
+    if (this.homeBusy()) return;
+    if (this.run?.status === 'running') {
+      const dialog = this.leaveDialog()?.nativeElement;
+      if (dialog && !dialog.open) dialog.showModal();
+      return;
+    }
+    this.returnToHome();
+  }
+
+  confirmLeave(): void {
+    if (this.homeBusy()) return;
+    const dialog = this.leaveDialog()?.nativeElement;
+    if (!dialog?.open) return;
+    dialog.close();
+    this.returnToHome();
+  }
+
+  private returnToHome(): void {
     this.stopSpeech();
+    this.headerPanel.set(null);
+    if (this.panel()) this.closeNotesPanel(false);
     if (this.run?.status === 'running') {
       this.run = { ...this.run, status: 'stopped' };
       this.syncRun();
@@ -190,6 +214,7 @@ export class App implements OnDestroy {
     this.cloudRunOwner = null;
     this.clearComposer();
     this.turn.set(null);
+    this.result.set({ correct: 0, wrong: 0 });
     this.problem.set('');
     this.revealed.set(false);
     this.focusNextAction();
@@ -272,13 +297,15 @@ export class App implements OnDestroy {
     this.focusNotesHeading();
   }
 
-  closeNotesPanel(): void {
+  closeNotesPanel(restoreFocus = true): void {
     this.cloud.close();
     this.panel.set(null);
     this.resetMemberEditor();
     this.editingId.set(null);
     this.editDraft.set('');
-    afterNextRender(() => this.notesButton()?.nativeElement.focus(), { injector: this.injector });
+    if (restoreFocus) {
+      afterNextRender(() => this.notesButton()?.nativeElement.focus(), { injector: this.injector });
+    }
   }
 
   setAdminFilter(uid: string): void {

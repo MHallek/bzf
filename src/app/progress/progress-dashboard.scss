@@ -29,10 +29,6 @@
   flex-wrap: wrap;
 }
 
-.dashboard-stamp {
-  margin-top: .4rem;
-}
-
 .global-notice {
   margin: 0 0 .8rem;
 }
@@ -187,4 +183,17 @@
   .dash-notes button {
     display: none;
   }
+}
+
+.presence-cell time {
+  white-space: nowrap;
+}
+
+.online-dot {
+  display: inline-block;
+  width: .62rem;
+  height: .62rem;
+  border-radius: 50%;
+  background: #65df9d;
+  box-shadow: 0 0 0 .16rem #65df9d24;
 }

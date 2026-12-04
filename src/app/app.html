@@ -1,20 +1,47 @@
 <div class="shell" [class.dashboard-shell]="panel() !== null && !headerPanel()">
   <header class="topbar">
-    <h1>BZF-Trainer <span>EDDK</span></h1>
+    <h1>
+      <button type="button" class="brand-home" aria-label="BZF-Trainer EDDK – zur Startseite"
+        [disabled]="homeBusy() || auth.recovering()" (click)="goHome()">BZF-Trainer <span>EDDK</span></button>
+    </h1>
     <div class="header-actions">
       <button type="button" class="quiet" [attr.aria-pressed]="audio()" aria-label="Sprachausgabe"
         (click)="toggleAudio()">Ton {{ audio() ? 'an' : 'aus' }}</button>
+      @if (!auth.recovering()) {
       <button #headerButton type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
         (click)="openHeaderPanel()">{{ auth.account() ? 'Konto' : 'Login' }}</button>
       @if (auth.account()) {
       <button type="button" class="quiet" [disabled]="authBusy() || boardBusy() || noteBusy()"
         (click)="signOut()">Logout</button>
       }
+      }
     </div>
   </header>
   @if (logoutError()) {
   <p class="notice global-notice" role="alert">{{ logoutError() }}</p>
   }
+
+  <div class="auth-announcement" role="status" aria-atomic="true">
+    @if (auth.authNotice(); as notice) { <p class="auth-toast">{{ notice }}</p> }
+  </div>
+  @if (auth.emailLinkError(); as error) {
+  <div class="notice link-error">
+    <p role="alert">{{ error }}</p>
+    <button type="button" class="quiet" (click)="auth.dismissEmailLinkError()">Schließen</button>
+  </div>
+  }
+
+  <dialog #leaveDialog class="card leave-dialog" aria-labelledby="leave-title" aria-describedby="leave-description">
+    <h2 id="leave-title">Durchlauf beenden?</h2>
+    <p class="context" id="leave-description">
+      Du kehrst zur Startseite zurück. Der Durchlauf zählt nicht als abgeschlossen.
+      @if (noteDraft().trim()) { Deine ungespeicherte Notiz geht verloren. }
+    </p>
+    <div class="actions actions-pair leave-actions">
+      <button type="button" class="primary" (click)="leaveDialog.close()">Weiterüben</button>
+      <button type="button" class="wrong" [disabled]="homeBusy()" (click)="confirmLeave()">Durchlauf beenden</button>
+    </div>
+  </dialog>
 
   <ng-template #notesList>
     @if (filteredNotes().length) {
@@ -78,7 +105,7 @@
             (click)="beginEditNote(note.id, note.text)">Bearbeiten</button>
           }
           <button type="button" class="quiet" [disabled]="boardBusy() || authBusy()"
-            (click)="deleteNote(note.id)">Abhaken &amp; löschen</button>
+            (click)="deleteNote(note.id)">Löschen</button>
         </div>
         }
       </li>
@@ -92,7 +119,9 @@
   <main>
     @let account = auth.account();
     @let current = turn();
-    @if (headerPanel() === 'auth' && !account) {
+    @if (auth.recovering()) {
+    <app-auth-dialog [recovery]="true" />
+    } @else if (headerPanel() === 'auth' && !account) {
     <app-auth-dialog (closed)="closeHeaderPanel()" />
     } @else if (headerPanel() === 'account' && account) {
     <app-account-dialog (closed)="closeHeaderPanel()" (saved)="cloud.profileUpdated()" />
@@ -109,12 +138,9 @@
     <section class="card dashboard-card" aria-labelledby="dashboard-title">
       <div class="panel-head dashboard-head">
         <div>
-          <p class="eyebrow">{{ view === 'admin' && isOwner() ? 'OWNER · TRAINERÜBERSICHT' : 'DEIN TRAINING' }}</p>
+          @if (view === 'admin' && isOwner()) { <p class="eyebrow">OWNER · TRAINERÜBERSICHT</p> }
           <h2 #notesHeading id="dashboard-title" tabindex="-1">{{ view === 'admin' && isOwner() ? 'Admin' :
             'Fortschritt' }}</h2>
-          @if (cloud.loadedAt(); as stamp) {
-          <p class="note-meta dashboard-stamp">Datenstand: {{ formatNoteDate(stamp) }} · Supabase</p>
-          }
         </div>
         @if (account && (view === 'mine' || isOwner())) {
         <button type="button" class="quiet outline" [disabled]="cloud.loading()"
@@ -177,11 +203,13 @@
               <th scope="col">Richtig</th>
               <th scope="col">Fehlerfrei / fertig</th>
               <th scope="col">Offene Notizen</th>
+              <th scope="col">Zuletzt online</th>
               <th scope="col">Zugriff &amp; Profil</th>
             </tr>
           </thead>
           <tbody>
             @for (entry of adminUsers(); track entry.profile.user_id) {
+            @let activity = presence.forUser(entry.profile.user_id);
             <tr>
               <th scope="row"><button type="button" class="quiet user-link"
                   (click)="setAdminFilter(entry.profile.user_id)">
@@ -196,6 +224,13 @@
               <td>{{ numberFormat.format(entry.progress.perfect) }} / {{ numberFormat.format(entry.progress.completed)
                 }}</td>
               <td>{{ numberFormat.format(entry.notes) }}</td>
+              <td class="presence-cell">
+                @if (activity?.is_online) {
+                <span class="online-dot" role="img" aria-label="Online" title="Online"></span>
+                } @else if (activity; as last) {
+                <time [attr.datetime]="last.last_seen_at">{{ formatNoteDate(last.last_seen_at) }}</time>
+                } @else { <span aria-label="Kein Online-Status verfügbar">—</span> }
+              </td>
               <td>
                 @if (entry.profile.access_level === 'member') {
                 <div class="admin-member-actions">
@@ -235,9 +270,6 @@
             }}</h3>
           <span class="badge">{{ numberFormat.format(filteredNotes().length) }}</span>
         </div>
-        @if (view === 'admin' && filteredNotes().length) {
-        <p class="note-meta">Der Farbpunkt kennzeichnet den Ersteller.</p>
-        }
         @if (view === 'mine' && auth.access() && notes().notes.length) {
         <div class="sharing-bar">
           <p class="note-meta">{{ notes().notes.length }} frühere Notiz(en) in diesem Browser.</p>
@@ -293,7 +325,19 @@
       <h2 id="turn-title">{{ current.title }}</h2>
 
       @if (current.kind === 'done') {
-      <p class="summary">{{ result().correct }} richtig · {{ result().wrong }} falsch</p>
+      <section class="run-summary" aria-labelledby="run-summary-title">
+        <h3 id="run-summary-title">Auswertung dieses Durchlaufs</h3>
+        <dl class="run-summary-grid">
+          <div class="run-score run-score-correct">
+            <dt>Richtig</dt>
+            <dd>{{ result().correct }}</dd>
+          </div>
+          <div class="run-score run-score-wrong">
+            <dt>Falsch</dt>
+            <dd>{{ result().wrong }}</dd>
+          </div>
+        </dl>
+      </section>
       @if (!account) {
       <p class="context note-meta">Ohne Login wird dieser Flug nicht als kompletter Durchlauf gespeichert.</p>
       }
@@ -301,7 +345,8 @@
       <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
       }
       <div class="actions">
-        <button #nextAction type="button" class="primary" [disabled]="noteBusy()" (click)="reset()">Zur Auswahl</button>
+        <button #nextAction type="button" class="primary" [disabled]="homeBusy()" (click)="goHome()">Zur
+          Auswahl</button>
       </div>
       } @else {
       @if (current.playback; as playback) {
@@ -346,7 +391,7 @@
       @if (audio() && current.playback) {
       <button type="button" class="quiet" (click)="replay()">Funkspruch wiederholen</button>
       }
-      <button type="button" class="quiet" [disabled]="noteBusy()" (click)="reset()">Beenden</button>
+      <button type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Beenden</button>
       }
     </div>
     @if (noteFocus(); as focus) {
@@ -358,7 +403,6 @@
       </p>
       <textarea #noteInput id="note-text" rows="3" [attr.maxlength]="noteLimit" [value]="noteDraft()"
         aria-describedby="note-context" [readOnly]="noteBusy()" (input)="noteDraft.set(noteInput.value)"></textarea>
-      <p class="note-meta">Nur für dich und den Owner sichtbar · mit Funkverlauf.</p>
       <div class="note-actions">
         <button type="button" class="quiet" [disabled]="noteBusy()" (click)="closeNote()">Abbrechen</button>
         <button type="submit" class="primary" [disabled]="!noteDraft().trim() || noteBusy() || !auth.ready()">

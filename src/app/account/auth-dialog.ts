@@ -12,10 +12,12 @@ import { validUsername } from './account-profile';
 })
 export class AuthDialog {
   readonly inTraining = input(false);
+  readonly recovery = input(false);
   readonly closed = output<void>();
   protected readonly auth = inject(AuthService);
-  protected readonly mode = signal<'login' | 'register'>('login');
+  protected readonly mode = signal<'login' | 'register' | 'forgot'>('login');
   protected readonly username = signal('');
+  protected readonly emailValue = signal('');
   protected readonly error = signal('');
   protected readonly status = signal('');
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
@@ -24,17 +26,17 @@ export class AuthDialog {
 
   focusHeading(): void { this.heading()?.nativeElement.focus(); }
 
-  protected switchMode(password: HTMLInputElement): void {
+  protected switchMode(mode: 'login' | 'register' | 'forgot', password?: HTMLInputElement): void {
     if (this.auth.busy()) return;
-    password.value = '';
-    this.mode.update(mode => mode === 'login' ? 'register' : 'login');
+    if (password) password.value = '';
+    this.mode.set(mode);
     this.error.set('');
     this.status.set('');
   }
 
   protected async submit(event: Event, email: string, password: HTMLInputElement): Promise<void> {
     event.preventDefault();
-    if (this.auth.busy() || !this.auth.ready() || this.auth.account()) return;
+    if (this.auth.busy() || !this.auth.ready() || this.auth.account() || this.mode() === 'forgot') return;
     const mode = this.mode();
     const name = this.username().trim();
     this.error.set('');
@@ -47,24 +49,66 @@ export class AuthDialog {
     password.value = '';
     try {
       if (mode === 'login') await this.auth.signIn(email, value);
-      else {
+      else if (mode === 'register') {
         const signedIn = await this.auth.register(email, value, name);
         this.username.set('');
         this.mode.set('login');
-        if (!signedIn) this.status.set('Falls du eine Bestätigungs-E-Mail bekommst, öffne den Link und melde dich danach hier an. Eine gesonderte Freigabe ist nicht nötig.');
+        if (!signedIn) this.status.set('Falls du eine Bestätigungs-E-Mail bekommst, öffne den Link, um deine Adresse zu bestätigen und dich anzumelden.');
       }
     } catch (error) {
-      const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
-      const messages: Record<string, string> = {
-        email_not_confirmed: 'Bestätige zuerst deine E-Mail-Adresse und melde dich dann erneut an.',
-        signup_disabled: 'Die Selbstregistrierung ist deaktiviert. Bitte den Betreiber um ein Konto.',
-        weak_password: 'Wähle ein längeres, einzigartiges Passwort.',
-        over_email_send_rate_limit: 'Der E-Mail-Versand ist vorübergehend begrenzt. Versuche es später erneut.',
-        over_request_rate_limit: 'Zu viele Anfragen. Warte kurz und versuche es erneut.',
-      };
-      const fallback = mode === 'login' ? 'Anmeldung fehlgeschlagen. Prüfe E-Mail, Passwort und Verbindung.'
-        : 'Registrierung fehlgeschlagen. Prüfe deine Eingaben und versuche es erneut.';
-      this.error.set(typeof code === 'string' && Object.hasOwn(messages, code) ? (messages[code] ?? fallback) : fallback);
+      this.error.set(authError(error, mode === 'login'
+        ? 'Anmeldung fehlgeschlagen. Prüfe E-Mail, Passwort und Verbindung.'
+        : 'Registrierung fehlgeschlagen. Prüfe deine Eingaben und versuche es erneut.'));
     }
   }
+
+  protected async sendReset(event: Event, email: string): Promise<void> {
+    event.preventDefault();
+    if (this.auth.busy() || !this.auth.ready() || this.auth.account()) return;
+    this.error.set('');
+    this.status.set('');
+    try {
+      await this.auth.requestPasswordReset(email);
+      this.status.set('Wenn zu dieser Adresse ein Konto existiert, erhältst du einen Link zum Zurücksetzen.');
+    } catch (error) {
+      this.error.set(authError(error, 'Anfrage fehlgeschlagen. Versuche es später erneut.'));
+    }
+  }
+
+  protected async savePassword(event: Event, password: HTMLInputElement, repeat: HTMLInputElement): Promise<void> {
+    event.preventDefault();
+    if (this.auth.busy() || !this.auth.recovering()) return;
+    this.error.set('');
+    if (password.value !== repeat.value) {
+      this.error.set('Die beiden Passwörter stimmen nicht überein.');
+      repeat.focus();
+      return;
+    }
+    try {
+      await this.auth.updateRecoveredPassword(password.value);
+      password.value = '';
+      repeat.value = '';
+    } catch (error) {
+      this.error.set(authError(error, 'Das Passwort konnte nicht geändert werden. Fordere bei Bedarf einen neuen Link an.'));
+    }
+  }
+
+  protected async cancelRecovery(): Promise<void> {
+    if (this.auth.busy()) return;
+    try { await this.auth.signOut(); }
+    catch { this.error.set('Die Abmeldung ist fehlgeschlagen. Bitte erneut versuchen.'); }
+  }
+}
+
+function authError(error: unknown, fallback: string): string {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined;
+  const messages: Record<string, string> = {
+    email_not_confirmed: 'Bestätige zuerst deine E-Mail-Adresse und melde dich dann erneut an.',
+    signup_disabled: 'Die Selbstregistrierung ist deaktiviert. Bitte den Betreiber um ein Konto.',
+    weak_password: 'Wähle ein längeres, einzigartiges Passwort.',
+    same_password: 'Wähle ein anderes Passwort als dein bisheriges.',
+    over_email_send_rate_limit: 'Der E-Mail-Versand ist vorübergehend begrenzt. Versuche es später erneut.',
+    over_request_rate_limit: 'Zu viele Anfragen. Warte kurz und versuche es erneut.',
+  };
+  return typeof code === 'string' && Object.hasOwn(messages, code) ? (messages[code] ?? fallback) : fallback;
 }

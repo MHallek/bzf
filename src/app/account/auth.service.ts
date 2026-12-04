@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NOTES_DB } from '../notes-db.config';
 import { PROFILE_TABLE, validUsername } from './account-profile';
 import type { AccountRole } from './account-profile';
+import { readEmailReturn, emailReturnUrl, clearEmailReturn, recoveryMarker, setRecoveryMarker } from './email-return';
 
 type Account = { id: string; email: string };
 type AccountListener = (account: Account | null) => void;
@@ -12,8 +13,15 @@ export class AuthService implements OnDestroy {
   readonly configured = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(NOTES_DB.url.trim())
     && /^sb_publishable_[A-Za-z0-9_-]+$/.test(NOTES_DB.publishableKey.trim());
   readonly invalidConfig = !this.configured && !!(NOTES_DB.url || NOTES_DB.publishableKey);
+  private emailReturn = readEmailReturn();
+  private readonly recovery = signal(false);
+  private readonly notice = signal('');
+  private readonly emailError = signal('');
+  readonly recovering = this.recovery.asReadonly();
+  readonly authNotice = this.notice.asReadonly();
+  readonly emailLinkError = this.emailError.asReadonly();
   readonly client = this.configured && typeof window !== 'undefined'
-    ? createClient(NOTES_DB.url.trim(), NOTES_DB.publishableKey.trim(), { auth: { detectSessionInUrl: false } }) : null;
+    ? createClient(NOTES_DB.url.trim(), NOTES_DB.publishableKey.trim(), { auth: { flowType: 'implicit', detectSessionInUrl: !!this.emailReturn?.accessToken } }) : null;
 
   private readonly currentAccount = signal<Account | null>(null);
   private readonly currentAccess = signal<AccountRole | null>(null);
@@ -33,16 +41,36 @@ export class AuthService implements OnDestroy {
   private accessFlight?: { uid: string; result: Promise<AccountRole | null> };
   private roleTimer?: number;
   private nameRevision = 0;
+  private noticeTimer?: number;
   private destroyed = false;
 
   constructor() {
     if (!this.client) { this.initialized.set(true); return; }
-    const { data } = this.client.auth.onAuthStateChange((_event, session) => {
+    const { data } = this.client.auth.onAuthStateChange((event, session) => {
       if (this.destroyed) return;
       const user = session?.user;
       const previous = this.account();
       const id = user?.id ?? null;
       const email = user?.email ?? '';
+      const emailReturn = this.emailReturn;
+      const acceptedReturn = id && emailReturn?.accessToken && session?.access_token === emailReturn.accessToken
+        && (event === 'SIGNED_IN' || event === 'PASSWORD_RECOVERY' || event === 'INITIAL_SESSION');
+      if (acceptedReturn) {
+        this.emailReturn = null;
+        clearEmailReturn();
+        setRecoveryMarker(emailReturn.type === 'recovery' ? id : null);
+        this.recovery.set(emailReturn.type === 'recovery');
+        if (emailReturn.type === 'signup') this.showNotice('Sie sind nun eingeloggt');
+      } else if (event === 'INITIAL_SESSION' && emailReturn) {
+        this.emailReturn = null;
+        clearEmailReturn();
+        this.emailError.set('Dieser E-Mail-Link ist ungültig oder abgelaufen. Fordere bei Bedarf einen neuen Link an.');
+      }
+      if (!acceptedReturn && (event === 'INITIAL_SESSION' || (previous?.id ?? null) !== id)) {
+        const marker = recoveryMarker();
+        if (!this.recovery() || previous?.id !== id) this.recovery.set(!!id && marker === id);
+        if (marker && marker !== id) setRecoveryMarker(null);
+      }
       if ((previous?.id ?? null) !== id) {
         if (this.roleTimer !== undefined) window.clearTimeout(this.roleTimer);
         this.accessFlight = undefined;
@@ -86,11 +114,42 @@ export class AuthService implements OnDestroy {
     if (!validUsername(name)) throw new Error('invalid username');
     return this.perform(async () => {
       const { data, error } = await client.auth.signUp({
-        email: email.trim(), password, options: { data: { display_name: name } },
+        email: email.trim(), password, options: { data: { display_name: name }, emailRedirectTo: emailReturnUrl() },
       });
       if (error) throw error;
       return !!data.session;
     });
+  }
+
+  async requestPasswordReset(email: string): Promise<void> {
+    const client = this.client;
+    if (!client) throw new Error('no client');
+    await this.perform(async () => {
+      const { error } = await client.auth.resetPasswordForEmail(email.trim(), { redirectTo: emailReturnUrl() });
+      if (error) throw error;
+    });
+  }
+
+  async updateRecoveredPassword(password: string): Promise<void> {
+    const client = this.client;
+    const uid = this.account()?.id;
+    if (!client || !uid || !this.recovering()) throw new Error('no recovery session');
+    await this.perform(async () => {
+      const { error } = await client.auth.updateUser({ password });
+      if (error) throw error;
+      if (this.account()?.id !== uid) return;
+      setRecoveryMarker(null);
+      this.recovery.set(false);
+      this.showNotice('Dein Passwort wurde geändert.');
+    });
+  }
+
+  dismissEmailLinkError(): void { this.emailError.set(''); }
+
+  private showNotice(message: string): void {
+    if (this.noticeTimer !== undefined) window.clearTimeout(this.noticeTimer);
+    this.notice.set(message);
+    this.noticeTimer = window.setTimeout(() => this.notice.set(''), 3000);
   }
 
   async signOut(): Promise<void> {
@@ -146,6 +205,7 @@ export class AuthService implements OnDestroy {
   ngOnDestroy(): void {
     this.destroyed = true;
     if (this.roleTimer !== undefined) window.clearTimeout(this.roleTimer);
+    if (this.noticeTimer !== undefined) window.clearTimeout(this.noticeTimer);
     this.stopAuth?.();
     this.listeners.clear();
   }

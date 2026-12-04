@@ -2,6 +2,13 @@
 <div class="metrics" aria-label="Kennzahlen zum Lernstand">
   <article class="metric">
     <h3>Erfolgsquote</h3>
+    <details class="metrics-info">
+      <summary aria-label="Info zur Lernfortschritts-Auswertung" title="Info zur Auswertung">i</summary>
+      <p class="metrics-foot">Die Quote basiert auf deiner bzw. der jeweiligen Selbsteinschätzung. Ein Flug gilt als
+        fehlerfrei,
+        wenn er beendet und jeder Pilotenschritt in demselben Konto als „Richtig“ bewertet wurde. Übungstage: Zeitzone
+        Berlin.</p>
+    </details>
     <p class="metric-number">{{ data.accuracy === null ? '–' : data.accuracy + ' %' }}</p>
     <p>{{ number.format(data.correct) }} richtig · {{ number.format(data.wrong) }} falsch</p>
     @if (data.accuracy !== null) {
@@ -73,7 +80,3 @@
 } @else {
 <p class="metrics-foot">Noch keine gespeicherten Bewertungen.</p>
 }
-<p class="metrics-foot">Die Quote basiert auf deiner bzw. der jeweiligen Selbsteinschätzung. Ein Flug gilt als
-  fehlerfrei,
-  wenn er beendet und jeder Pilotenschritt in demselben Konto als „Richtig“ bewertet wurde. Übungstage: Zeitzone Berlin.
-</p>

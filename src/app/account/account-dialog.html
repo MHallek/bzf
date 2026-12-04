@@ -23,6 +23,10 @@
   } @else if (loading()) {
   <p class="context" role="status">Profil wird geladen …</p>
   }
+  @if (auth.access() === 'member' || auth.trainingBlocked()) {
+  <p class="meta context">Nur der Owner sieht, ob du den Trainer gerade geöffnet hast und wann du zuletzt online warst.
+  </p>
+  }
   @if (loadError()) {
   <p class="notice" role="alert">{{ loadError() }}</p>
   <div class="form-actions">
