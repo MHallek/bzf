@@ -12,6 +12,10 @@
 
 .shell {
   width: min(100% - 2rem, 40rem);
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
   margin-inline: auto;
   padding-block: clamp(1.5rem, 6vw, 3rem);
 }
@@ -177,10 +181,31 @@ button:focus-visible {
   margin-top: .35rem;
 }
 
-footer {
+.secondary-note {
+  display: flex;
+  align-items: center;
+  gap: .25rem;
+  margin-inline-start: auto;
+}
+
+.secondary-note button {
+  padding-inline: clamp(.35rem, 2vw, .75rem);
+}
+
+.audio-footer {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: auto;
+  padding-top: .35rem;
+}
+
+.run-signin {
   margin-top: 1rem;
-  color: #9badc5;
-  font-size: .75rem;
+  font-size: .875rem;
+}
+
+.run-signin .context {
+  margin: 0 0 .45rem;
 }
 
 .start-actions {

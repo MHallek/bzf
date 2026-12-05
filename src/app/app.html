@@ -5,8 +5,6 @@
         [disabled]="homeBusy() || auth.recovering()" (click)="goHome()">BZF-Trainer <span>EDDK</span></button>
     </h1>
     <div class="header-actions">
-      <button type="button" class="quiet" [attr.aria-pressed]="audio()" aria-label="Sprachausgabe"
-        (click)="toggleAudio()">Ton {{ audio() ? 'an' : 'aus' }}</button>
       @if (!auth.recovering()) {
       <button #headerButton type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
         (click)="openHeaderPanel()">{{ auth.account() ? 'Konto' : 'Login' }}</button>
@@ -42,6 +40,11 @@
       <button type="button" class="wrong" [disabled]="homeBusy()" (click)="confirmLeave()">Durchlauf beenden</button>
     </div>
   </dialog>
+
+  <ng-template #audioToggle>
+    <button type="button" class="quiet" [attr.aria-pressed]="audio()" aria-label="Sprachausgabe"
+      (click)="toggleAudio()">Ton {{ audio() ? 'an' : 'aus' }}</button>
+  </ng-template>
 
   <ng-template #notesList>
     @if (filteredNotes().length) {
@@ -338,8 +341,13 @@
           </div>
         </dl>
       </section>
-      @if (!account) {
-      <p class="context note-meta">Ohne Login wird dieser Flug nicht als kompletter Durchlauf gespeichert.</p>
+      @if (!account && auth.configured) {
+      <div class="run-signin">
+        <p class="context">Melde dich an oder registriere dich, um deinen Lernfortschritt zu sehen und künftige
+          Durchläufe zu speichern.</p>
+        <button type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
+          (click)="openHeaderPanel()">Login / Registrieren</button>
+      </div>
       }
       @if (cloud.progressWriteError()) {
       <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
@@ -384,15 +392,17 @@
     </section>
 
     <div class="secondary">
-      <button #noteButton type="button" class="quiet" [attr.aria-expanded]="noteFocus() !== null"
-        [attr.aria-controls]="noteFocus() ? 'note-form' : null" [disabled]="noteBusy()" (click)="openNote()">Notiz zum
-        Verlauf</button>
       @if (current.kind !== 'done') {
       @if (audio() && current.playback) {
       <button type="button" class="quiet" (click)="replay()">Funkspruch wiederholen</button>
       }
       <button type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Beenden</button>
       }
+      <div class="secondary-note">
+        <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
+        <button #noteButton type="button" class="quiet" [attr.aria-expanded]="noteFocus() !== null"
+          [attr.aria-controls]="noteFocus() ? 'note-form' : null" [disabled]="noteBusy()" (click)="openNote()">Notiz</button>
+      </div>
     </div>
     @if (noteFocus(); as focus) {
     <form class="note-form" id="note-form" (submit)="saveNote($event)">
@@ -434,4 +444,9 @@
     }
   </main>
 
+  @if (!turn() || auth.recovering() || headerPanel() || panel() || noteGate()) {
+  <div class="audio-footer">
+    <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
+  </div>
+  }
 </div>
