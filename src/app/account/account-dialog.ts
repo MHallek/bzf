@@ -17,17 +17,13 @@ export class AccountDialog implements OnInit {
   protected readonly loading = signal(false);
   protected readonly loadError = signal('');
   protected readonly error = signal('');
-  protected readonly status = signal('');
   protected readonly securityError = signal('');
-  private readonly otherSecurityStatus = signal('');
   private readonly emailRequestedFrom = signal<{ uid: string; email: string } | null>(null);
   protected readonly emailRequested = computed(() => {
     const from = this.emailRequestedFrom();
     const account = this.auth.account();
     return !!from && !!account && from.uid === account.id && from.email === account.email;
   });
-  protected readonly securityStatus = computed(() => this.otherSecurityStatus()
-    || (this.emailRequested() ? 'Bestätige den Link in deinem neuen Postfach. Bis dahin gilt deine bisherige Login-Adresse.' : ''));
   protected readonly passwordRequested = signal(false);
   protected readonly deleteError = signal('');
   private readonly deleteDialog = viewChild<ElementRef<HTMLDialogElement>>('deleteDialog');
@@ -57,7 +53,6 @@ export class AccountDialog implements OnInit {
     if (!account || this.auth.busy() || this.emailRequested()) return false;
     const uid = account.id;
     this.securityError.set('');
-    this.otherSecurityStatus.set('');
     const email = normalizedEmail(draft);
     if (!email) {
       this.securityError.set('Gib eine gültige neue E-Mail-Adresse ein.');
@@ -67,6 +62,7 @@ export class AccountDialog implements OnInit {
       await this.auth.requestOwnEmailChange(uid, email);
       if (this.auth.account()?.id !== uid) return false;
       this.emailRequestedFrom.set({ uid, email: account.email });
+      this.auth.showNotice('Bestätigungsmail an die neue Adresse gesendet.');
       return true;
     } catch (error) {
       if (this.auth.account()?.id === uid) this.securityError.set(accountSecurityError(error, 'Die Bestätigungsmail konnte nicht angefordert werden.'));
@@ -78,12 +74,11 @@ export class AccountDialog implements OnInit {
     const uid = this.auth.account()?.id;
     if (!uid || this.auth.busy() || this.passwordRequested()) return;
     this.securityError.set('');
-    this.otherSecurityStatus.set('');
     try {
       await this.auth.requestOwnPasswordChange(uid);
       if (this.auth.account()?.id === uid) {
         this.passwordRequested.set(true);
-        this.otherSecurityStatus.set('Öffne den Link in deiner E-Mail, um ein neues Passwort zu setzen.');
+        this.auth.showNotice('Link zum Passwortändern gesendet.');
       }
     } catch (error) {
       if (this.auth.account()?.id === uid) this.securityError.set(accountSecurityError(error, 'Der Passwort-Link konnte nicht angefordert werden.'));
@@ -143,7 +138,6 @@ export class AccountDialog implements OnInit {
     const uid = this.auth.account()?.id;
     if (!uid || !this.auth.access() || this.auth.busy()) return;
     this.error.set('');
-    this.status.set('');
     const name = draft.trim();
     if (!validUsername(name)) {
       this.error.set('Verwende einen Benutzernamen mit 2 bis 40 Zeichen.');
@@ -152,7 +146,7 @@ export class AccountDialog implements OnInit {
     try {
       await this.auth.changeName(name, uid);
       if (this.auth.account()?.id === uid) {
-        this.status.set('Benutzername gespeichert.');
+        this.auth.showNotice('Benutzername gespeichert.');
         this.saved.emit();
       }
     } catch {

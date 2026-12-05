@@ -93,7 +93,6 @@ export class AdminUserManagement {
   private actionTrigger: HTMLButtonElement | undefined;
   private destroyed = false;
   private emailScope = '';
-  private mailToastTimer?: ReturnType<typeof setTimeout>;
 
   protected readonly profileColor = profileColor;
   protected readonly actionLabels = ACTION_LABELS;
@@ -103,8 +102,6 @@ export class AdminUserManagement {
   protected readonly emailLoadError = signal(false);
   protected readonly emailRevision = signal(0);
   protected readonly busy = signal(false);
-  protected readonly status = signal('');
-  protected readonly mailToast = signal('');
   protected readonly cellError = signal('');
   protected readonly confirmation = signal<Confirmation | null>(null);
   protected readonly emailConfirmation = signal<EmailConfirmation | null>(null);
@@ -124,7 +121,6 @@ export class AdminUserManagement {
     }
     this.destroyRef.onDestroy(() => {
       this.destroyed = true;
-      clearTimeout(this.mailToastTimer);
       if (timer !== undefined) {
         window.clearInterval(timer);
         window.removeEventListener('focus', refreshIfVisible);
@@ -188,12 +184,6 @@ export class AdminUserManagement {
 
   private reloadEmails(): void { this.emailRevision.update(n => n + 1); }
 
-  private showMailToast(): void {
-    clearTimeout(this.mailToastTimer);
-    this.mailToast.set('Bestätigungsmail an die neue Adresse gesendet.');
-    this.mailToastTimer = setTimeout(() => this.mailToast.set(''), 3000);
-  }
-
   protected formatDate(iso: string): string {
     const timestamp = Date.parse(iso);
     return Number.isFinite(timestamp) ? this.date.format(timestamp) : '—';
@@ -236,7 +226,6 @@ export class AdminUserManagement {
     if (this.busy() || this.confirmation() || this.emailConfirmation() || this.editing() || !this.canEdit(userId)
       || (field === 'email' && !this.canEditEmail(userId))) return;
     this.cellError.set('');
-    this.status.set('');
     this.editing.set({ userId, field });
     afterNextRender(() => {
       const input = this.cellInput()?.nativeElement;
@@ -300,7 +289,7 @@ export class AdminUserManagement {
       if (error || data !== true) throw error ?? new Error('Name update failed');
       if (!this.isAdmin(actor)) return;
       this.cloud.profileUpdated();
-      if (!this.destroyed) this.status.set('Benutzername gespeichert.');
+      if (!this.destroyed) this.auth.showNotice('Benutzername gespeichert.');
     } catch {
       if (!this.destroyed && this.isAdmin(actor)) {
         this.cellError.set('Der Benutzername konnte nicht gespeichert werden. Bitte erneut versuchen.');
@@ -331,7 +320,7 @@ export class AdminUserManagement {
         return updated;
       });
       this.reloadEmails();
-      this.showMailToast();
+      this.auth.showNotice('Bestätigungsmail an die neue Adresse gesendet.');
       this.dialog()?.nativeElement.close();
     } catch (error) {
       const code = await emailChangeError(error);
@@ -353,7 +342,6 @@ export class AdminUserManagement {
     if (!profile || !dialog || dialog.open || (isRoleAction(action) && this.roleActionFor(profile) !== action)) return;
     this.actionTrigger = trigger;
     this.cellError.set('');
-    this.status.set('');
     this.actionError.set('');
     this.confirmation.set({ userId, name: profile.display_name, action });
     afterNextRender(() => {
@@ -407,7 +395,7 @@ export class AdminUserManagement {
       if (!this.isAdmin(actor)) return;
       this.cloud.profileUpdated();
       if (this.destroyed) return;
-      this.status.set(this.actionLabels[requested.action][2]);
+      this.auth.showNotice(this.actionLabels[requested.action][2]);
       // The deleted row's trigger will disappear on refresh: focus the heading instead.
       if (requested.action === 'delete') this.actionTrigger = undefined;
       dialog.close();

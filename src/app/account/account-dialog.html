@@ -65,9 +65,7 @@
       </form>
     </dialog>
     @if (securityError()) { <p class="notice" role="alert">{{ securityError() }}</p> }
-    @if (securityStatus()) { <p class="context" role="status">{{ securityStatus() }}</p> }
   </section>
   }
   @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
-  @if (status()) { <p class="context" role="status">{{ status() }}</p> }
 </section>

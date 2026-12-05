@@ -13,13 +13,13 @@ import { validUsername } from './account-profile';
 export class AuthDialog {
   readonly inTraining = input(false);
   readonly recovery = input(false);
+  readonly loginAction = input<((email: string, password: string) => Promise<void>) | null>(null);
   readonly closed = output<void>();
   protected readonly auth = inject(AuthService);
   protected readonly mode = signal<'login' | 'register' | 'forgot'>('login');
   protected readonly username = signal('');
   protected readonly emailValue = signal('');
   protected readonly error = signal('');
-  protected readonly status = signal('');
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
   private readonly passwordInput = viewChild<ElementRef<HTMLInputElement>>('password');
 
@@ -49,7 +49,6 @@ export class AuthDialog {
     if (password) password.value = '';
     this.mode.set(mode);
     this.error.set('');
-    this.status.set('');
   }
 
   protected async submit(event: Event, email: string, password: HTMLInputElement): Promise<void> {
@@ -58,7 +57,6 @@ export class AuthDialog {
     const mode = this.mode();
     const name = this.username().trim();
     this.error.set('');
-    this.status.set('');
     if (mode === 'register' && !validUsername(name)) {
       this.error.set('Verwende einen Benutzernamen mit 2 bis 40 Zeichen.');
       return;
@@ -66,12 +64,18 @@ export class AuthDialog {
     const value = password.value;
     password.value = '';
     try {
-      if (mode === 'login') await this.auth.signIn(email, value);
-      else if (mode === 'register') {
+      if (mode === 'login') {
+        const loginAction = this.loginAction();
+        if (loginAction) await loginAction(email, value);
+        else {
+          await this.auth.signIn(email, value);
+          if (this.auth.account()) this.auth.showNotice('Du bist angemeldet.');
+        }
+      } else if (mode === 'register') {
         const signedIn = await this.auth.register(email, value, name);
         this.username.set('');
         this.mode.set('login');
-        if (!signedIn) this.status.set('Falls du eine Bestätigungs-E-Mail bekommst, öffne den Link, um deine Adresse zu bestätigen und dich anzumelden.');
+        this.auth.showNotice(signedIn ? 'Konto erstellt.' : 'Prüfe dein Postfach auf einen Bestätigungslink.');
       }
     } catch (error) {
       this.error.set(authError(error, mode === 'login'
@@ -84,10 +88,9 @@ export class AuthDialog {
     event.preventDefault();
     if (this.auth.busy() || !this.auth.ready() || this.auth.account()) return;
     this.error.set('');
-    this.status.set('');
     try {
       await this.auth.requestPasswordReset(email);
-      this.status.set('Wenn zu dieser Adresse ein Konto existiert, erhältst du einen Link zum Zurücksetzen.');
+      this.auth.showNotice('Falls ein Konto existiert, erhältst du einen Link per E-Mail.');
     } catch (error) {
       this.error.set(authError(error, 'Anfrage fehlgeschlagen. Versuche es später erneut.'));
     }

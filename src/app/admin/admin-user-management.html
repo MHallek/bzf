@@ -137,10 +137,6 @@
   <p class="error" role="status">E-Mail-Status konnte nicht aktualisiert werden. Angezeigte Adressen können veraltet
     sein.</p>
   }
-  <div class="mail-announcement" role="status" aria-atomic="true">
-    @if (mailToast(); as notice) { <p class="mail-toast">{{ notice }}</p> }
-  </div>
-  <p class="status" role="status">{{ status() }}</p>
   @if (cellError()) { <p class="error" role="alert">{{ cellError() }}</p> }
 
   <dialog #confirmationDialog aria-labelledby="user-action-title" aria-describedby="user-action-description"

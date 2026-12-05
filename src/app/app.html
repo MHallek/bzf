@@ -5,7 +5,7 @@
         [disabled]="homeBusy() || auth.recovering()" (click)="goHome()">BZF-Trainer <span>EDDK</span></button>
     </h1>
     <div class="header-actions">
-      @if (!auth.recovering() && !emailConfirmation() && !emailConfirmationDone()) {
+      @if (!auth.recovering() && !emailConfirmation()) {
       <button #headerButton type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
         (click)="openHeaderPanel()">{{ auth.account() ? 'Konto' : 'Login' }}</button>
       @if (auth.account()) {
@@ -147,37 +147,39 @@
       <ng-container [ngTemplateOutlet]="authFooter"
         [ngTemplateOutletContext]="{ $implicit: recoveryDialog }"></ng-container>
     </div>
-    } @else if (emailConfirmation() || emailConfirmationDone()) {
+    } @else if (emailConfirmation()) {
     <div class="auth-view">
-      <section class="card" aria-labelledby="email-confirm-title">
-        <h2 id="email-confirm-title">Neue Login-Adresse bestätigen</h2>
-        @if (emailConfirmationDone()) {
-        <p class="context" role="status">Deine Login-Adresse wurde geändert. Ab jetzt meldest du dich mit der neuen
-          Adresse und deinem bisherigen Passwort an.</p>
-        } @else if (!auth.ready()) {
+      <section class="card confirm-email-card" aria-labelledby="confirm-email-title">
+        <h2 id="confirm-email-title">Neue Login-Adresse bestätigen</h2>
+        @if (!auth.ready()) {
         <p class="context" role="status">Anmeldung wird geprüft …</p>
         } @else if (!account) {
-        <p class="context">Melde dich mit deiner bisherigen Login-Adresse und deinem Passwort an.</p>
+        <p class="context">Melde dich zuerst an.</p>
         } @else {
-        <p class="context">Bestätige den Wechsel nur, wenn du ihn erwartest. Angemeldet als {{ account.email }}.</p>
-        @if (emailConfirmationError()) { <p class="notice" role="alert">{{ emailConfirmationError() }}</p> }
-        <div class="actions">
-          <button type="button" class="primary" [disabled]="emailConfirmationBusy() || authBusy()"
-            (click)="confirmOwnerEmailChange()">{{ emailConfirmationBusy() ? 'Wird bestätigt …' : 'E-Mail-Wechsel
-            bestätigen' }}</button>
-          <button type="button" class="quiet outline" [disabled]="emailConfirmationBusy() || authBusy()"
-            (click)="signOut()">Abmelden</button>
-        </div>
+        <form class="email-proof-form" (submit)="submitEmailConfirmation($event, confirmPassword)">
+          <label for="email-proof-password">Bestätige die Mail mit deinem Passwort</label>
+          <input #confirmPassword id="email-proof-password" type="password" autocomplete="current-password" required
+            maxlength="1024" [readOnly]="emailConfirmationBusy() || authBusy()">
+          @if (emailConfirmationError()) { <p class="notice" role="alert">{{ emailConfirmationError() }}</p> }
+          <div class="actions">
+            <button type="submit" class="primary" [disabled]="emailConfirmationBusy() || authBusy()">
+              {{ emailConfirmationBusy() ? 'Wird bestätigt …' : 'Bestätigen' }}
+            </button>
+          </div>
+        </form>
         }
       </section>
-      @if (auth.ready() && !account && !emailConfirmationDone()) {
-      <app-auth-dialog #confirmLogin (closed)="cancelEmailConfirmation()" />
+      @if (auth.ready() && !account) {
+      <app-auth-dialog #confirmLogin [loginAction]="signInForEmailConfirmation" (closed)="cancelEmailConfirmation()" />
       <ng-container [ngTemplateOutlet]="authFooter"
         [ngTemplateOutletContext]="{ $implicit: confirmLogin }"></ng-container>
       } @else {
       <ng-template #emailConfirmBack>
         <button type="button" class="quiet" [disabled]="emailConfirmationBusy() || authBusy()"
-          (click)="cancelEmailConfirmation()">{{ emailConfirmationDone() ? 'Zur Auswahl' : 'Abbrechen' }}</button>
+          (click)="cancelEmailConfirmation()">Abbrechen</button>
+        @if (account && !emailConfirmationBusy()) {
+        <button type="button" class="quiet" [disabled]="authBusy()" (click)="signOut()">Konto wechseln</button>
+        }
       </ng-template>
       <ng-container [ngTemplateOutlet]="viewFooter"
         [ngTemplateOutletContext]="{ back: emailConfirmBack }"></ng-container>
@@ -326,7 +328,6 @@
         }
         }
         @if (!account && notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
-        <p class="feedback" role="status">{{ noteStatus() }}</p>
       </section>
       @if (auth.ready() && !account && notes().notes.length) {
       <section class="card guest-local-notes" aria-labelledby="guest-local-notes-title">
@@ -480,7 +481,6 @@
     }
     @if (notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
     @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
-    <p class="feedback" role="status">{{ noteStatus() }}</p>
     } @else {
     <section class="card" aria-labelledby="start-title">
       <h2 id="start-title">Was möchtest du üben?</h2>

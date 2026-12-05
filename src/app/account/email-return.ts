@@ -1,5 +1,6 @@
 type EmailReturn = { type: 'signup' | 'recovery' | 'email_change' | 'email_change_pending' | 'error'; accessToken?: string };
 const RECOVERY_KEY = 'bzf-password-recovery-user';
+const EMAIL_CHANGE_PENDING = 'Confirmation link accepted. Please proceed to confirm link sent to the other email';
 
 // Read before the Supabase client consumes and removes the fragment.
 export function readEmailReturn(): EmailReturn | null {
@@ -10,9 +11,10 @@ export function readEmailReturn(): EmailReturn | null {
   if ((type === 'signup' || type === 'email' || type === 'recovery' || type === 'email_change') && token && params.get('refresh_token')) {
     return { type: type === 'email' ? 'signup' : type, accessToken: token };
   }
-  if (params.has('error_code') && params.has('error')) return { type: 'error' };
-  const message = new URLSearchParams(window.location.search).get('message');
-  if (message === 'Confirmation link accepted. Please proceed to confirm link sent to the other email') {
+  const query = new URLSearchParams(window.location.search);
+  if ([params, query].some(part => part.has('error_code') && part.has('error'))) return { type: 'error' };
+  // Supabase puts this message in the fragment for implicit Auth, and in the query for PKCE.
+  if (params.get('message') === EMAIL_CHANGE_PENDING || query.get('message') === EMAIL_CHANGE_PENDING) {
     return { type: 'email_change_pending' };
   }
   return null;
@@ -28,8 +30,9 @@ export function emailReturnUrl(): string | undefined {
 
 export function clearEmailReturn(): void {
   const url = new URL(window.location.href);
-  if (url.searchParams.get('message') === 'Confirmation link accepted. Please proceed to confirm link sent to the other email') {
-    url.searchParams.delete('message');
+  if (url.searchParams.get('message') === EMAIL_CHANGE_PENDING) url.searchParams.delete('message');
+  if (url.searchParams.has('error_code') && url.searchParams.has('error')) {
+    for (const key of ['error', 'error_code', 'error_description']) url.searchParams.delete(key);
   }
   url.hash = '';
   if (url.href === window.location.href) return;

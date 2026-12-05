@@ -213,16 +213,6 @@ input:focus-visible,
   outline-offset: 2px;
 }
 
-.status {
-  color: #a8e5c9;
-  font-size: .85rem;
-  margin: .55rem 0 0;
-}
-
-.status:empty {
-  margin: 0;
-}
-
 .error {
   color: #ffb6b9;
   font-size: .9rem;
@@ -311,26 +301,6 @@ dialog p.error {
   color: #a9bfd9;
   font-size: .85rem;
   margin: .55rem 0 0;
-}
-
-.mail-announcement {
-  position: fixed;
-  z-index: 20;
-  inset: auto 1rem 1rem;
-  display: grid;
-  justify-items: center;
-  pointer-events: none;
-}
-
-.mail-toast {
-  max-width: 100%;
-  margin: 0;
-  padding: .7rem .95rem;
-  border: 1px solid #527463;
-  border-radius: .55rem;
-  background: #153227;
-  color: #ddfbeb;
-  box-shadow: 0 6px 24px #0006;
 }
 
 .email-confirm-form {

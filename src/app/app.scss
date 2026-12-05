@@ -551,3 +551,28 @@ button:disabled {
   outline: 2px solid #a2ccff;
   outline-offset: 2px;
 }
+
+.email-proof-form {
+  display: grid;
+  gap: .55rem;
+  margin-top: .75rem;
+}
+
+.email-proof-form label {
+  color: #c6d7ea;
+}
+
+.email-proof-form input {
+  width: 100%;
+  padding: .6rem .75rem;
+  border: 1px solid #415977;
+  border-radius: .5rem;
+  background: #0f1b2a;
+  color: #f2f6fc;
+  font: inherit;
+}
+
+.email-proof-form input:focus-visible {
+  outline: 2px solid #87b7f3;
+  outline-offset: 2px;
+}

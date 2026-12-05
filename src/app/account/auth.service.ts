@@ -90,12 +90,12 @@ export class AuthService implements OnDestroy {
         setRecoveryMarker(emailReturn.type === 'recovery' ? id : null);
         this.recovery.set(emailReturn.type === 'recovery');
         if (emailReturn.type === 'signup') this.showNotice('Sie sind nun eingeloggt');
-        if (emailReturn.type === 'email_change') this.showNotice('Deine E-Mail-Adresse wurde geändert.');
+        if (emailReturn.type === 'email_change') this.showNotice('Neue E-Mail bestätigt');
       } else if (event === 'INITIAL_SESSION' && emailReturn) {
         this.emailReturn = null;
         clearEmailReturn();
         if (emailReturn.type === 'email_change_pending') {
-          this.showNotice('Erster Link bestätigt. Bestätige noch den Link im anderen Postfach.');
+          this.emailError.set('Die neue E-Mail-Adresse ist noch nicht aktiv. Bestätige auch den Link im anderen Postfach.');
         } else {
           this.emailError.set('Dieser E-Mail-Link ist ungültig oder abgelaufen. Fordere bei Bedarf einen neuen Link an.');
         }
@@ -282,7 +282,7 @@ export class AuthService implements OnDestroy {
 
   dismissEmailLinkError(): void { this.emailError.set(''); }
 
-  private showNotice(message: string): void {
+  showNotice(message: string): void {
     if (this.noticeTimer !== undefined) window.clearTimeout(this.noticeTimer);
     this.notice.set(message);
     this.noticeTimer = window.setTimeout(() => this.notice.set(''), 3000);

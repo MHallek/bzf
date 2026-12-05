@@ -45,19 +45,18 @@
       [attr.autocomplete]="mode() === 'register' ? 'new-password' : 'current-password'">
     <div class="form-actions">
       <button type="submit" class="primary" [disabled]="auth.busy()">
-        {{ mode() === 'register' ? 'Konto erstellen' : 'Anmelden' }}
+        {{ mode() === 'register' ? 'Konto erstellen' : loginAction() ? 'Anmelden und bestätigen' : 'Anmelden' }}
       </button>
-      @if (mode() === 'login') {
+      @if (mode() === 'login' && !loginAction()) {
       <button type="button" class="quiet outline" [disabled]="auth.busy()"
         (click)="switchMode('register', password)">Registrieren</button>
       }
     </div>
-    @if (mode() === 'login') {
+    @if (mode() === 'login' && !loginAction()) {
     <button type="button" class="quiet forgot-link" [disabled]="auth.busy()"
       (click)="switchMode('forgot', password)">Passwort vergessen?</button>
     }
   </form>
   }
   @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
-  @if (status()) { <p class="context" role="status">{{ status() }}</p> }
 </section>
