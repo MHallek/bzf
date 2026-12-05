@@ -50,7 +50,7 @@
               [attr.aria-disabled]="busy() || !!confirmation()" (click)="beginEdit(person.user_id, 'email')">{{ email
               }}</button>
             } @else { <span>{{ email || '—' }}</span> }
-            @if (emailInfo?.signup_pending || emailInfo?.change_pending) {
+            @if (emailInfo?.signup_pending || (emailInfo?.change_pending && emailInfo?.pending_email)) {
             <small class="pending-label" [attr.title]="emailInfo?.signup_pending
                   ? 'Die Registrierung wurde noch nicht per E-Mail bestätigt.'
                   : 'Die bisherige Login-Adresse gilt bis zur Bestätigung.'">Bestätigung offen</small>
