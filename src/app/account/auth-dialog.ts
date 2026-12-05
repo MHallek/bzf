@@ -1,4 +1,4 @@
-import { afterNextRender, ChangeDetectionStrategy, Component, inject, input, output, signal, viewChild } from '@angular/core';
+import { afterNextRender, ChangeDetectionStrategy, Component, computed, inject, input, output, signal, viewChild } from '@angular/core';
 import type { ElementRef } from '@angular/core';
 import { AuthService } from './auth.service';
 import { validUsername } from './account-profile';
@@ -21,10 +21,28 @@ export class AuthDialog {
   protected readonly error = signal('');
   protected readonly status = signal('');
   private readonly heading = viewChild<ElementRef<HTMLHeadingElement>>('heading');
+  private readonly passwordInput = viewChild<ElementRef<HTMLInputElement>>('password');
+
+  readonly backLabel = computed(() => {
+    if (this.recovery()) return 'Abbrechen';
+    if (this.mode() !== 'login') return 'Zur Anmeldung';
+    return this.inTraining() ? 'Zur Übung' : 'Zurück';
+  });
 
   constructor() { afterNextRender(() => this.focusHeading()); }
 
   focusHeading(): void { this.heading()?.nativeElement.focus(); }
+
+  goBack(): void {
+    if (this.auth.busy()) return;
+    if (this.recovery()) {
+      void this.cancelRecovery();
+    } else if (this.mode() !== 'login') {
+      this.switchMode('login', this.passwordInput()?.nativeElement);
+    } else {
+      this.closed.emit();
+    }
+  }
 
   protected switchMode(mode: 'login' | 'register' | 'forgot', password?: HTMLInputElement): void {
     if (this.auth.busy()) return;
@@ -93,7 +111,7 @@ export class AuthDialog {
     }
   }
 
-  protected async cancelRecovery(): Promise<void> {
+  private async cancelRecovery(): Promise<void> {
     if (this.auth.busy()) return;
     try { await this.auth.signOut(); }
     catch { this.error.set('Die Abmeldung ist fehlgeschlagen. Bitte erneut versuchen.'); }
