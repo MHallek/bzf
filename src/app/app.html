@@ -142,12 +142,17 @@
     @let account = auth.account();
     @let current = turn();
     @if (auth.recovering()) {
-    <app-auth-dialog #recoveryDialog [recovery]="true" />
-    <ng-container [ngTemplateOutlet]="authFooter"
-      [ngTemplateOutletContext]="{ $implicit: recoveryDialog }"></ng-container>
+    <div class="auth-view">
+      <app-auth-dialog #recoveryDialog [recovery]="true" />
+      <ng-container [ngTemplateOutlet]="authFooter"
+        [ngTemplateOutletContext]="{ $implicit: recoveryDialog }"></ng-container>
+    </div>
     } @else if (headerPanel() === 'auth' && !account) {
-    <app-auth-dialog #loginDialog (closed)="closeHeaderPanel()" />
-    <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: loginDialog }"></ng-container>
+    <div class="auth-view">
+      <app-auth-dialog #loginDialog (closed)="closeHeaderPanel()" />
+      <ng-container [ngTemplateOutlet]="authFooter"
+        [ngTemplateOutletContext]="{ $implicit: loginDialog }"></ng-container>
+    </div>
     } @else if (headerPanel() === 'account' && account) {
     <app-account-dialog (saved)="cloud.profileUpdated()" />
     <ng-template #accountBack>
@@ -190,7 +195,7 @@
       <ng-container [ngTemplateOutlet]="notesList"></ng-container>
       }
       } @else if (view === 'admin' && !isOwner()) {
-      <p class="notice" role="status">Der Admin-Bereich ist nur für den Owner verfügbar.</p>
+      <p class="notice" role="status">Du hast keinen Zugriff auf den Admin-Bereich.</p>
       } @else if (auth.trainingBlocked()) {
       <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen und Fortschritt ist für dein Konto gesperrt.
         An- und Abflüge kannst du weiterhin üben.</p>
@@ -319,8 +324,10 @@
     </ng-template>
     <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: dashboardBack }"></ng-container>
     } @else if (noteGate() && auth.configured && auth.ready() && !account) {
-    <app-auth-dialog #noteLogin [inTraining]="true" (closed)="cancelNoteAccess()" />
-    <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: noteLogin }"></ng-container>
+    <div class="auth-view">
+      <app-auth-dialog #noteLogin [inTraining]="true" (closed)="cancelNoteAccess()" />
+      <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: noteLogin }"></ng-container>
+    </div>
     } @else if (noteGate()) {
     <section class="card" aria-labelledby="note-auth-title">
       <div class="panel-head">

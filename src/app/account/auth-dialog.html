@@ -30,7 +30,6 @@
   }
   <form (submit)="submit($event, email.value, password)">
     @if (mode() === 'register') {
-    <p class="meta">Du startest als Member. Nur du und der Owner sehen deine Notizen und deinen Lernstand.</p>
     <label for="auth-username">Benutzername</label>
     <input #name id="auth-username" type="text" minlength="2" maxlength="40" required autocomplete="nickname"
       aria-describedby="auth-name-hint" placeholder="z. B. EchoPilot" [readOnly]="auth.busy()" [value]="username()"

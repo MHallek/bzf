@@ -53,6 +53,11 @@ h2 {
   letter-spacing: -.02em;
 }
 
+.auth-view {
+  width: min(100%, 26rem);
+  margin-inline: auto;
+}
+
 .card {
   padding: clamp(1.1rem, 5vw, 2rem);
   border: 1px solid #2c4058;
