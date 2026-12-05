@@ -15,8 +15,6 @@
       <button type="submit" class="primary" [disabled]="auth.busy()">Benutzernamen speichern</button>
     </div>
   </form>
-  <p class="meta context">Der Owner sieht deinen Benutzernamen, deine Übungsdaten und deine Notizen. Andere Member haben
-    darauf keinen Zugriff.</p>
   } @else if (auth.trainingBlocked()) {
   <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen und Fortschritt ist gesperrt. An- und Abflüge
     kannst du weiterhin üben.</p>
@@ -24,8 +22,6 @@
   <p class="context" role="status">Profil wird geladen …</p>
   }
   @if (auth.access() === 'member' || auth.trainingBlocked()) {
-  <p class="meta context">Nur der Owner sieht, ob du den Trainer gerade geöffnet hast und wann du zuletzt online warst.
-  </p>
   }
   @if (loadError()) {
   <p class="notice" role="alert">{{ loadError() }}</p>
