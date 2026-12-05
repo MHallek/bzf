@@ -119,15 +119,24 @@
     }
   </ng-template>
 
+  <ng-template #audioRow>
+    <div class="secondary">
+      <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
+    </div>
+  </ng-template>
+
   <main>
     @let account = auth.account();
     @let current = turn();
     @if (auth.recovering()) {
     <app-auth-dialog [recovery]="true" />
+    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
     } @else if (headerPanel() === 'auth' && !account) {
     <app-auth-dialog (closed)="closeHeaderPanel()" />
+    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
     } @else if (headerPanel() === 'account' && account) {
     <app-account-dialog (closed)="closeHeaderPanel()" (saved)="cloud.profileUpdated()" />
+    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
     } @else if (panel(); as view) {
     <nav class="dashboard-nav" aria-label="Trainer-Bereiche">
       <button type="button" class="quiet" (click)="closeNotesPanel()">← Zur Auswahl</button>
@@ -289,8 +298,10 @@
       @if (!account && notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
       <p class="feedback" role="status">{{ noteStatus() }}</p>
     </section>
+    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
     } @else if (noteGate() && auth.configured && auth.ready() && !account) {
     <app-auth-dialog #noteLogin [inTraining]="true" (closed)="cancelNoteAccess()" />
+    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
     } @else if (noteGate()) {
     <section class="card" aria-labelledby="note-auth-title">
       <div class="panel-head">
@@ -323,6 +334,7 @@
       }
       }
     </section>
+    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
     } @else if (current) {
     <section class="card" aria-labelledby="turn-title">
       <h2 id="turn-title">{{ current.title }}</h2>
@@ -442,15 +454,7 @@
         }
       </div>
     </section>
-    <div class="secondary">
-      <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
-    </div>
+    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
     }
   </main>
-
-  @if (auth.recovering() || headerPanel() || panel() || noteGate()) {
-  <div class="audio-footer">
-    <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
-  </div>
-  }
 </div>
