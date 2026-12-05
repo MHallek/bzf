@@ -1,4 +1,8 @@
-export type AccountRole = 'owner' | 'member';
+export type AccountRole = 'owner' | 'co_admin' | 'member';
+export function isAdminRole(role: AccountRole | null): boolean {
+  return role === 'owner' || role === 'co_admin';
+}
+
 export type BzfProfile = {
   user_id: string;
   access_level: AccountRole;

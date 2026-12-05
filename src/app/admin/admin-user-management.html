@@ -1,0 +1,200 @@
+<section aria-labelledby="user-management-title">
+  <h3 #managementHeading id="user-management-title" tabindex="-1" class="section-title">Nutzerübersicht</h3>
+  <div class="table-scroll" tabindex="0" role="region" aria-label="Usermanagement">
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Username</th>
+          <th scope="col">E-Mail</th>
+          <th scope="col">Zuletzt online</th>
+          <th scope="col">Rolle</th>
+          <th scope="col">Zugriff</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (person of profiles(); track person.user_id) {
+        @let activity = presence.forUser(person.user_id);
+        @let emailInfo = emails().get(person.user_id);
+        @let email = (emailInfo?.change_pending ? emailInfo?.pending_email : null) ?? emailInfo?.email;
+        <tr>
+          <th scope="row">
+            <div class="name-cell">
+              <span class="author-dot" [style.background-color]="profileColor(person.color_slot)"
+                aria-hidden="true"></span>
+              @if (isEditing(person.user_id, 'name')) {
+              <input #cellInput type="text" maxlength="40" autocomplete="off" class="name-input"
+                [value]="person.display_name" [attr.aria-label]="'Username bearbeiten: ' + person.display_name"
+                (keydown.enter)="saveCell(person.user_id, 'name', cellInput.value, $event)"
+                (blur)="saveCell(person.user_id, 'name', cellInput.value)"
+                (keydown.escape)="cancelEdit($event, person.user_id, 'name')">
+              } @else if (canEdit(person.user_id)) {
+              <button type="button" class="name-button" [attr.data-edit-id]="person.user_id + ':name'"
+                [attr.aria-label]="'Username bearbeiten: ' + person.display_name" title="Username bearbeiten"
+                [attr.aria-disabled]="busy() || !!confirmation()" (click)="beginEdit(person.user_id, 'name')">{{
+                person.display_name }}</button>
+              } @else {
+              <span class="username">{{ person.display_name }}</span>
+              }
+            </div>
+          </th>
+          <td class="email-cell">
+            @if (isEditing(person.user_id, 'email')) {
+            <input #cellInput type="email" maxlength="254" autocomplete="off" class="name-input email-input"
+              [value]="email ?? ''" [attr.aria-label]="'Login-E-Mail ändern für ' + person.display_name"
+              (keydown.enter)="saveCell(person.user_id, 'email', cellInput.value, $event)"
+              (blur)="saveCell(person.user_id, 'email', cellInput.value)"
+              (keydown.escape)="cancelEdit($event, person.user_id, 'email')">
+            } @else if (canEditEmail(person.user_id) && email) {
+            <button type="button" class="name-button email-button" [attr.data-edit-id]="person.user_id + ':email'"
+              [attr.aria-label]="'Login-E-Mail ändern für ' + person.display_name" title="Login-E-Mail ändern"
+              [attr.aria-disabled]="busy() || !!confirmation()" (click)="beginEdit(person.user_id, 'email')">{{ email
+              }}</button>
+            } @else { <span>{{ email || '—' }}</span> }
+            @if (emailInfo?.signup_pending || emailInfo?.change_pending) {
+            <small class="pending-label" [attr.title]="emailInfo?.signup_pending
+                  ? 'Die Registrierung wurde noch nicht per E-Mail bestätigt.'
+                  : 'Die bisherige Login-Adresse gilt bis zur Bestätigung.'">Bestätigung offen</small>
+            @if (emailInfo?.change_pending && emailInfo?.pending_email && emailInfo?.email) {
+            <small class="context" style="display: block">Aktiver Login: {{ emailInfo?.email }}</small>
+            }
+            }
+          </td>
+          <td class="presence-cell">
+            @if (activity && activity.is_online) {
+            <span class="online-dot" role="img"
+              [attr.aria-label]="'Online, letzter Kontakt: ' + formatDate(activity.last_seen_at)"
+              [attr.title]="'Online · ' + formatDate(activity.last_seen_at)"></span>
+            } @else if (activity; as last) {
+            <time [attr.datetime]="last.last_seen_at">{{ formatDate(last.last_seen_at) }}</time>
+            } @else { <span aria-label="Noch keine Aktivität">—</span> }
+          </td>
+          <td>
+            <span class="role-tag">{{ person.access_level === 'owner' ? 'Owner' : person.access_level === 'co_admin' ?
+              'Admin' : 'Member' }}</span>
+          </td>
+          <td>
+            @if (canEdit(person.user_id)) {
+            <div class="access-cell">
+              <span class="access-state" [class.blocked]="!person.training_enabled || !!emailInfo?.signup_pending">{{
+                !person.training_enabled ? 'Gesperrt' : emailInfo?.signup_pending ? 'Ausstehend' : 'Aktiv'
+                }}</span>
+              @if (roleActionFor(person); as roleAction) {
+              <button #roleTrigger type="button" class="icon-button role-button"
+                [class.role-up]="roleAction === 'promote'" [class.role-down]="roleAction === 'demote'"
+                [attr.title]="actionLabels[roleAction][1]"
+                [attr.aria-label]="actionLabels[roleAction][1] + ': ' + person.display_name"
+                [attr.aria-disabled]="busy() || !!confirmation() || !!editing()"
+                (click)="ask(person.user_id, roleAction, roleTrigger)">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  @if (roleAction === 'promote') {
+                  <path d="M12 19V5m-6 6 6-6 6 6" /> }
+                  @else {
+                  <path d="M12 5v14m-6-6 6 6 6-6" /> }
+                </svg>
+              </button>
+              }
+              <button #accessTrigger type="button" class="icon-button access-button"
+                [class.restore-button]="!person.training_enabled"
+                [attr.title]="person.training_enabled ? 'Zugriff entziehen' : 'Zugriff freigeben'"
+                [attr.aria-label]="(person.training_enabled ? 'Zugriff entziehen: ' : 'Zugriff freigeben: ') + person.display_name"
+                [attr.aria-disabled]="busy() || !!confirmation()"
+                (click)="ask(person.user_id, person.training_enabled ? 'block' : 'restore', accessTrigger)">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"
+                  stroke-linecap="round" stroke-linejoin="round">
+                  @if (person.training_enabled) {
+                  <circle cx="12" cy="12" r="8.75" />
+                  <path d="m6 6 12 12" /> }
+                  @else {
+                  <path d="M20 11.5a8 8 0 1 1-4.75-6.8" />
+                  <path d="m10 11.5 2.5 2.5L20 6.5" /> }
+                </svg>
+              </button>
+              <button #deleteTrigger type="button" class="icon-button delete-button" title="Nutzer löschen"
+                [attr.aria-label]="'Nutzer löschen: ' + person.display_name"
+                [attr.aria-disabled]="busy() || !!confirmation()"
+                (click)="ask(person.user_id, 'delete', deleteTrigger)">
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  stroke-linecap="round">
+                  <path d="m6 6 12 12M18 6 6 18" />
+                </svg>
+              </button>
+            </div>
+            } @else { <span aria-label="Dieses Konto kann hier nicht verwaltet werden">—</span> }
+          </td>
+        </tr>
+        } @empty {
+        <tr>
+          <td colspan="5">Keine Konten vorhanden.</td>
+        </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  @if (emailLoading() && emails().size === 0) { <p class="loading-message" role="status">E-Mail-Adressen werden geladen
+    …</p> }
+  @if (emailLoadError()) {
+  <p class="error" role="status">E-Mail-Status konnte nicht aktualisiert werden. Angezeigte Adressen können veraltet
+    sein.</p>
+  }
+  <div class="mail-announcement" role="status" aria-atomic="true">
+    @if (mailToast(); as notice) { <p class="mail-toast">{{ notice }}</p> }
+  </div>
+  <p class="status" role="status">{{ status() }}</p>
+  @if (cellError()) { <p class="error" role="alert">{{ cellError() }}</p> }
+
+  <dialog #confirmationDialog aria-labelledby="user-action-title" aria-describedby="user-action-description"
+    (cancel)="preventCancelWhileBusy($event)" (close)="onDialogClosed()">
+    @if (emailConfirmation(); as mail) {
+    <h3 id="user-action-title">E-Mail-Wechsel bestätigen</h3>
+    <p id="user-action-description">Die Bestätigungsmail geht an <strong>{{ mail.email }}</strong>. Bis zur Bestätigung
+      bleibt die bisherige Login-Adresse gültig.</p>
+    <form class="email-confirm-form" (submit)="confirmEmail($event)">
+      @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+      <div class="dialog-actions">
+        <button type="button" class="dialog-button" autofocus [disabled]="busy()" (click)="dismiss()">Abbrechen</button>
+        <button type="submit" class="dialog-button confirm-button" [disabled]="busy()">
+          {{ busy() ? 'Wird gesendet …' : 'Bestätigungsmail senden' }}
+        </button>
+      </div>
+    </form>
+    } @else if (confirmation(); as action) {
+    <h3 id="user-action-title">{{ actionLabels[action.action][0] }}</h3>
+    <div id="user-action-description">
+      @switch (action.action) {
+      @case ('delete') {
+      <p>Bist du sicher, dass du <strong>{{ action.name }}</strong> löschen möchtest?</p>
+      <p>Das Konto, seine Notizen samt Funkverläufen und der Lernfortschritt werden endgültig gelöscht. Das lässt sich
+        nicht rückgängig machen.</p>
+      }
+      @case ('block') {
+      <p>Bist du sicher, dass du <strong>{{ action.name }}</strong> sperren möchtest?</p>
+      <p>Das Konto bleibt bestehen. Notizen und Lernfortschritt sind für den Nutzer gesperrt. Anmelden und Üben bleiben
+        möglich.</p>
+      }
+      @case ('restore') {
+      <p>Möchtest du <strong>{{ action.name }}</strong> den Zugriff auf Notizen und Lernfortschritt wieder freigeben?
+      </p>
+      }
+      @case ('promote') {
+      <p>Möchtest du <strong>{{ action.name }}</strong> zum Admin machen?</p>
+      <p>Admins können Daten und Lernfortschritte von Membern einsehen und deren Konten verwalten.</p>
+      }
+      @case ('demote') {
+      <p>Möchtest du <strong>{{ action.name }}</strong> die Admin-Rechte entziehen?</p>
+      <p>Das Konto bleibt als Member mit seinen eigenen Daten bestehen.</p>
+      }
+      }
+    </div>
+    @if (actionError()) { <p class="error" role="alert">{{ actionError() }}</p> }
+    <div class="dialog-actions">
+      <button type="button" class="dialog-button" autofocus [disabled]="busy()" (click)="dismiss()">Abbrechen</button>
+      <button type="button" class="dialog-button confirm-button" [class.delete-button]="action.action === 'delete'"
+        [class.access-button]="action.action === 'block'" [class.restore-button]="action.action === 'restore'"
+        [disabled]="busy()" (click)="confirm()">
+        {{ busy() ? 'Wird ausgeführt …' : actionLabels[action.action][1] }}
+      </button>
+    </div>
+    }
+  </dialog>
+</section>

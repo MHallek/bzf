@@ -1,0 +1,361 @@
+:host {
+  display: block;
+}
+
+.section-title {
+  margin: .2rem 0 .65rem;
+  font-size: 1.02rem;
+}
+
+.table-scroll {
+  overflow-x: auto;
+  border: 1px solid #30465f;
+  border-radius: .65rem;
+  background: #0b1727;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .88rem;
+}
+
+th,
+td {
+  padding: .48rem .75rem;
+  text-align: start;
+  vertical-align: middle;
+}
+
+thead th {
+  color: #c3d6ec;
+  background: #102135;
+  font-size: .82rem;
+}
+
+tbody tr {
+  border-top: 1px solid #30465f;
+}
+
+tbody tr:hover {
+  background: #102135;
+}
+
+.name-cell,
+.access-cell {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+}
+
+.author-dot {
+  display: inline-block;
+  flex: 0 0 .55rem;
+  width: .55rem;
+  height: .55rem;
+  border-radius: 50%;
+}
+
+.username,
+.name-button {
+  max-width: 24ch;
+  overflow-wrap: anywhere;
+}
+
+.name-button {
+  color: #cce5ff;
+  background: transparent;
+  border: 0;
+  padding: .35rem .3rem;
+  border-radius: .28rem;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+  text-align: start;
+  text-decoration: underline dotted #92b9e3;
+  text-underline-offset: .25em;
+}
+
+.name-button:hover {
+  background: #203956;
+  color: #f3f8ff;
+}
+
+.name-input {
+  box-sizing: border-box;
+  width: clamp(8rem, 24vw, 16rem);
+  border: 1px solid #6589b1;
+  border-radius: .35rem;
+  background: #12253b;
+  color: #eff6fd;
+  padding: .32rem .4rem;
+  font: inherit;
+}
+
+.role-tag {
+  color: #a9bfd9;
+  font-size: .72rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.presence-cell {
+  color: #ccdaeb;
+  white-space: nowrap;
+}
+
+.online-dot {
+  display: inline-block;
+  width: .65rem;
+  height: .65rem;
+  border-radius: 50%;
+  background: #45d5a0;
+  box-shadow: 0 0 0 3px #45d5a02b;
+}
+
+.access-state {
+  min-width: 4.1rem;
+  color: #a8e5c9;
+  font-size: .78rem;
+  font-weight: 700;
+}
+
+.access-state.blocked {
+  color: #ffbf9d;
+}
+
+.icon-button,
+.dialog-button {
+  border: 1px solid #3c536c;
+  border-radius: .42rem;
+  background: #15273c;
+  color: #ebf2fc;
+  cursor: pointer;
+  font: inherit;
+}
+
+.icon-button {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 2.2rem;
+  width: 2.2rem;
+  height: 2.2rem;
+  padding: .39rem;
+}
+
+.icon-button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.role-up {
+  color: #a6e7c4;
+  background: #163127;
+  border-color: #476c59;
+}
+
+.role-up:hover {
+  background: #254537;
+}
+
+.role-down {
+  color: #ffe197;
+  background: #352915;
+  border-color: #796236;
+}
+
+.role-down:hover {
+  background: #493a1f;
+}
+
+.access-button {
+  color: #ffc580;
+  background: #322716;
+  border-color: #77562f;
+}
+
+.access-button:hover {
+  background: #46351b;
+}
+
+.delete-button {
+  color: #ffaeae;
+  background: #351e26;
+  border-color: #7c4451;
+}
+
+.delete-button:hover {
+  background: #522635;
+}
+
+.restore-button {
+  color: #a6e7c4;
+  background: #163127;
+  border-color: #476c59;
+}
+
+.restore-button:hover {
+  background: #254537;
+}
+
+[aria-disabled='true'],
+button:disabled {
+  cursor: wait;
+  opacity: .58;
+}
+
+button:focus-visible,
+input:focus-visible,
+.table-scroll:focus-visible,
+.section-title:focus-visible {
+  outline: 2px solid #a2ccff;
+  outline-offset: 2px;
+}
+
+.status {
+  color: #a8e5c9;
+  font-size: .85rem;
+  margin: .55rem 0 0;
+}
+
+.status:empty {
+  margin: 0;
+}
+
+.error {
+  color: #ffb6b9;
+  font-size: .9rem;
+  margin: .6rem 0;
+}
+
+dialog {
+  box-sizing: border-box;
+  width: min(27rem, 100% - 2rem);
+  max-height: calc(100% - 2rem);
+  padding: 1.1rem;
+  color: #ebf2fc;
+  background: #101d2e;
+  border: 1px solid #506983;
+  border-radius: .8rem;
+  box-shadow: 0 16px 50px #0009;
+}
+
+dialog::backdrop {
+  background: #030812c9;
+}
+
+dialog h3 {
+  margin: 0 0 .5rem;
+}
+
+dialog p {
+  margin: .5rem 0;
+  color: #d4dfed;
+  overflow-wrap: anywhere;
+}
+
+dialog p.error {
+  color: #ffb6b9;
+}
+
+.dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+.dialog-button {
+  min-height: 2.4rem;
+  padding: .4rem .75rem;
+  font-weight: 700;
+}
+
+@media (max-width: 37rem) {
+
+  th,
+  td {
+    padding: .45rem .5rem;
+  }
+
+  .access-cell {
+    gap: .32rem;
+  }
+}
+
+.email-cell {
+  min-width: 10rem;
+  color: #ccdaeb;
+  overflow-wrap: anywhere;
+}
+
+.email-button {
+  max-width: 34ch;
+  font-weight: 550;
+}
+
+.email-input {
+  width: clamp(9rem, 25vw, 17rem);
+}
+
+.pending-label {
+  display: block;
+  margin-block-start: .2rem;
+  color: #ffe197;
+  font-size: .75rem;
+}
+
+.loading-message {
+  color: #a9bfd9;
+  font-size: .85rem;
+  margin: .55rem 0 0;
+}
+
+.mail-announcement {
+  position: fixed;
+  z-index: 20;
+  inset: auto 1rem 1rem;
+  display: grid;
+  justify-items: center;
+  pointer-events: none;
+}
+
+.mail-toast {
+  max-width: 100%;
+  margin: 0;
+  padding: .7rem .95rem;
+  border: 1px solid #527463;
+  border-radius: .55rem;
+  background: #153227;
+  color: #ddfbeb;
+  box-shadow: 0 6px 24px #0006;
+}
+
+.email-confirm-form {
+  display: grid;
+  gap: .5rem;
+  margin-top: 1rem;
+}
+
+.email-confirm-form label {
+  color: #e4eefb;
+  font-size: .9rem;
+}
+
+.email-confirm-form input {
+  box-sizing: border-box;
+  width: 100%;
+  color: #f2f6fc;
+  background: #0f1b2a;
+  border: 1px solid #415977;
+  border-radius: .5rem;
+  padding: .6rem .7rem;
+  font: inherit;
+}
+
+.email-confirm-form input:focus-visible {
+  outline: 2px solid #87b7f3;
+  outline-offset: 2px;
+}

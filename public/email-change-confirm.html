@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="de">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex, nofollow">
+  <meta http-equiv="Content-Security-Policy"
+    content="default-src 'none'; script-src 'sha256-kC53/JdRVJWBd6YDNNPpZUDRkSJgDCXtfKXIRnNbEJA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <title>E-Mail-Wechsel bestätigen · BZF-Trainer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font-family: system-ui, sans-serif;
+      background: #080f1c;
+      color: #e4edf8;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+    }
+
+    main {
+      width: min(30rem, calc(100% - 2rem));
+      box-sizing: border-box;
+      border: 1px solid #314661;
+      border-radius: .9rem;
+      background: #101b2b;
+      padding: 1.5rem;
+    }
+
+    h1 {
+      font-size: clamp(1.35rem, 5vw, 1.7rem);
+      margin: 0 0 .65rem;
+    }
+
+    p {
+      line-height: 1.5;
+      color: #c0d0e5;
+    }
+
+    button {
+      color: #081525;
+      background: #92c6ff;
+      border: 0;
+      border-radius: .55rem;
+      cursor: pointer;
+      font: inherit;
+      font-weight: 700;
+      padding: .65rem .85rem;
+      margin: 0 1rem .5rem 0;
+    }
+
+    a {
+      color: #b9dbff;
+    }
+
+    a:focus-visible,
+    button:focus-visible {
+      outline: 2px solid #fff;
+      outline-offset: 4px;
+    }
+  </style>
+</head>
+
+<body>
+  <main>
+    <h1>E-Mail-Wechsel bestätigen</h1>
+    <p id="hint">Öffne den vollständigen Link aus deiner Bestätigungsmail. JavaScript muss aktiviert sein.</p>
+    <button id="confirm" type="button" hidden>Bestätigen</button><a href="./">Zum Trainer</a>
+  </main>
+  <script>
+    (() => {
+      const button = document.getElementById('confirm');
+      const hint = document.getElementById('hint');
+      const token = new URLSearchParams(location.hash.slice(1)).get('token') ?? '';
+      if (location.hash) history.replaceState(null, '', location.pathname);
+      if (!/^[a-z0-9_-]{32,160}$/i.test(token)) return;
+      hint.textContent = 'Bestätige nur, wenn du diesen E-Mail-Wechsel erwartest.';
+      button.hidden = false;
+      button.addEventListener('click', () => {
+        const verify = new URL('https://ilevkymcvzohjknmmiil.supabase.co/auth/v1/verify');
+        verify.searchParams.set('token', token);
+        verify.searchParams.set('type', 'email_change');
+        verify.searchParams.set('redirect_to', new URL('./', location.href).href);
+        button.disabled = true;
+        location.replace(verify.href);
+      }, { once: true });
+    })();
+  </script>
+</body>
+
+</html>

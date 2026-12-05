@@ -1,8 +1,8 @@
 <section class="account-card" aria-labelledby="account-title">
   <h2 #heading id="account-title" tabindex="-1">Dein Konto</h2>
   @if (auth.account(); as account) {
-  <p class="context">{{ account.email }} @if (auth.access(); as role) { · {{ role === 'owner' ? 'Owner' : 'Member' }} }
-    @else if (auth.trainingBlocked()) { · Member }</p>
+  <p class="context">{{ account.email }} @if (auth.access(); as role) { · {{ role === 'owner' ? 'Owner' : role ===
+    'co_admin' ? 'Admin' : 'Member' }} } @else if (auth.trainingBlocked()) { · Member }</p>
   @if (auth.access()) {
   <form (submit)="save($event, name.value)">
     <label for="profile-name">Benutzername</label>
@@ -25,6 +25,48 @@
       laden</button>
   </div>
   }
+  <section class="security-section" aria-labelledby="security-title">
+    <h3 id="security-title">Anmeldedaten</h3>
+    <form (submit)="submitEmail($event, newEmail)">
+      <label for="profile-new-email">Neue E-Mail-Adresse</label>
+      <input #newEmail id="profile-new-email" type="email" maxlength="254" required autocomplete="email"
+        aria-describedby="profile-email-hint" [readOnly]="auth.busy() || emailRequested()">
+      <p id="profile-email-hint" class="context">Bestätigung per Link an die neue Adresse.</p>
+      <div class="form-actions">
+        <button type="submit" class="quiet outline" [disabled]="auth.busy() || emailRequested()">E-Mail ändern</button>
+      </div>
+    </form>
+    <div class="form-actions password-actions">
+      <button type="button" class="quiet outline" [disabled]="auth.busy() || passwordRequested()"
+        (click)="sendPasswordLink()">Passwort ändern</button>
+      @if (auth.access() === 'member' || auth.access() === 'co_admin' || auth.trainingBlocked()) {
+      <button type="button" class="danger-action" [disabled]="auth.busy() || loading()"
+        (click)="openDeleteDialog(deletePassword)">Konto löschen</button>
+      }
+    </div>
+    <dialog #deleteDialog class="delete-dialog" aria-labelledby="account-delete-title"
+      aria-describedby="account-delete-description" (cancel)="preventDeleteCancel($event)"
+      (close)="deletePassword.value = ''">
+      <h3 id="account-delete-title">Konto endgültig löschen?</h3>
+      <p id="account-delete-description" class="context">Dein Konto samt den darin gespeicherten Notizen und deinem
+        Lernfortschritt wird endgültig gelöscht.</p>
+      <form (submit)="deleteAccount($event, deletePassword)">
+        <label for="account-delete-password">Aktuelles Passwort</label>
+        <input #deletePassword id="account-delete-password" type="password" autocomplete="current-password" required
+          maxlength="1024" [readOnly]="auth.busy()">
+        @if (deleteError()) { <p class="notice" role="alert">{{ deleteError() }}</p> }
+        <div class="form-actions">
+          <button type="button" class="quiet outline" autofocus [disabled]="auth.busy()"
+            (click)="closeDeleteDialog()">Abbrechen</button>
+          <button type="submit" class="danger-action" [disabled]="auth.busy()">
+            {{ auth.busy() ? 'Wird gelöscht …' : 'Endgültig löschen' }}
+          </button>
+        </div>
+      </form>
+    </dialog>
+    @if (securityError()) { <p class="notice" role="alert">{{ securityError() }}</p> }
+    @if (securityStatus()) { <p class="context" role="status">{{ securityStatus() }}</p> }
+  </section>
   }
   @if (error()) { <p class="notice" role="alert">{{ error() }}</p> }
   @if (status()) { <p class="context" role="status">{{ status() }}</p> }

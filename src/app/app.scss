@@ -125,6 +125,21 @@ h2 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
+.card.progress-signin-card {
+  width: min(100%, 26rem);
+  margin-inline: auto;
+  padding: clamp(1.1rem, 4vw, 1.45rem);
+}
+
+.guest-local-notes {
+  margin-top: .75rem;
+}
+
+.progress-login-actions {
+  justify-items: start;
+  margin-top: .85rem;
+}
+
 button {
   min-height: 2.75rem;
   padding: .45rem .75rem;
@@ -495,4 +510,44 @@ button:disabled {
 
 .link-error p {
   margin: 0;
+}
+
+.admin-view-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  max-width: 100%;
+  padding: .25rem;
+  margin: .85rem 0 .9rem;
+  border: 1px solid #30465f;
+  border-radius: .7rem;
+  background: #0b1727;
+}
+
+.admin-view-switch button {
+  min-height: 2.3rem;
+  padding: .35rem .8rem;
+  border: 0;
+  border-radius: .45rem;
+  background: transparent;
+  color: #b8cce4;
+  font: inherit;
+  font-size: .9rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-view-switch button:hover {
+  background: #172b41;
+  color: #f3f7fd;
+}
+
+.admin-view-switch button[aria-pressed='true'] {
+  background: #254564;
+  color: #f3f7fd;
+}
+
+.admin-view-switch button:focus-visible {
+  outline: 2px solid #a2ccff;
+  outline-offset: 2px;
 }

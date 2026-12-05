@@ -1,1 +1,59 @@
 @use 'account-panel';
+
+.security-section {
+    margin-top: 1.4rem;
+    padding-top: 1.15rem;
+    border-top: 1px solid #2c4058;
+}
+
+.security-section h3 {
+    margin: 0 0 .55rem;
+    font-size: 1rem;
+}
+
+.security-section .context {
+    margin-block: .45rem;
+}
+
+.password-actions {
+    margin-top: 1rem;
+}
+
+.password-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .65rem;
+}
+
+.security-section .danger-action {
+    background: #822a38;
+    border: 1px solid #cc6575;
+    color: #fff;
+}
+
+.security-section .danger-action:not(:disabled):hover {
+    background: #a8384b;
+}
+
+.security-section .danger-action:focus-visible {
+    outline: 2px solid #fda4af;
+    outline-offset: 2px;
+}
+
+.delete-dialog {
+    box-sizing: border-box;
+    width: min(27rem, calc(100% - 2rem));
+    padding: 1.25rem;
+    border: 1px solid #425773;
+    border-radius: 1rem;
+    background: #142235;
+    color: #f2f6fc;
+}
+
+.delete-dialog::backdrop {
+    background: #050a13b8;
+}
+
+.delete-dialog .form-actions {
+    flex-wrap: wrap;
+}

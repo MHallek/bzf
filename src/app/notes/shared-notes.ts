@@ -1,7 +1,7 @@
 import { inject, Injectable, OnDestroy, signal } from '@angular/core';
 import { AuthService } from '../account/auth.service';
-import { PROFILE_TABLE } from '../account/account-profile';
-import type { BzfProfile } from '../account/account-profile';
+import { isAdminRole, PROFILE_TABLE } from '../account/account-profile';
+import type { AccountRole, BzfProfile } from '../account/account-profile';
 import { readNotes } from './training-notes';
 import type { NotesData, RunHistory, TrainingNote } from './training-notes';
 import type { PracticeEvent } from '../progress/progress-metrics';
@@ -85,6 +85,7 @@ export class SharedNotes implements OnDestroy {
   private readonly pending = new Map<string, { owner: string; run: RunHistory }>();
   private readonly stopAuth: (() => void) | undefined;
   private readonly timer: number | undefined;
+  private loadedRole: AccountRole | null = null;
   private boardScope: DashboardScope | null = null;
   private boardRequest = 0;
   private boardFlight: number | undefined;
@@ -144,6 +145,7 @@ export class SharedNotes implements OnDestroy {
     this.authors.set(new Map());
     this.profiles.set([]);
     this.events.set([]);
+    this.loadedRole = null;
     this.loadedAt.set(null);
     this.boardError.set('');
     this.loading.set(false);
@@ -161,12 +163,17 @@ export class SharedNotes implements OnDestroy {
     try {
       const role = await this.auth.loadAccess(uid);
       if (!current()) return;
-      if (!role || (scope === 'admin' && role !== 'owner')) {
+      if (!role || (scope === 'admin' && !isAdminRole(role))) {
         this.resetBoard();
         if (!this.auth.trainingBlocked()) {
-          this.boardError.set(role ? 'Der Admin-Bereich ist dem Owner vorbehalten.'
+          this.boardError.set(role ? 'Dieses Konto hat keine Admin-Berechtigung.'
             : 'Für dieses Konto ist kein Trainerprofil verfügbar. Prüfe die SQL-Migration.');
         }
+        return;
+      }
+      if (this.loadedRole !== null && this.loadedRole !== role) {
+        this.resetBoard();
+        void this.refresh();
         return;
       }
       const [rows, events, profiles] = await Promise.all([
@@ -182,18 +189,22 @@ export class SharedNotes implements OnDestroy {
           return query.order('user_id').order('run_id').order('event_no')
             .range(from, to).returns<PracticeEvent[]>();
         }, current, 200),
-        role === 'owner' ? readPages<BzfProfile>((from, to) => {
+        isAdminRole(role) ? readPages<BzfProfile>((from, to) => {
           let query = client.from(PROFILE_TABLE).select('user_id,access_level,display_name,color_slot,training_enabled');
           if (scope === 'mine') query = query.eq('user_id', uid);
           return query.order('user_id').range(from, to).returns<BzfProfile[]>();
         }, current, 100) : Promise.resolve([]),
       ]);
       if (!current()) return;
+      const visibleProfiles = role === 'co_admin'
+        ? profiles.filter(person => person.user_id === uid || person.access_level === 'member') : profiles;
+      const visibleIds = role === 'co_admin'
+        ? new Set([uid, ...visibleProfiles.map(person => person.user_id)]) : null;
       const next = empty();
       const authors = new Map<string, string>();
       const runs = new Map<string, { run: RunHistory; revision: number }>();
       for (const row of rows) {
-        if (authors.has(row.id)) continue;
+        if (authors.has(row.id) || (visibleIds && !visibleIds.has(row.author_id))) continue;
         try {
           const runId = `${row.author_id}:${row.run_id}`;
           const data = readNotes(JSON.stringify({
@@ -210,8 +221,9 @@ export class SharedNotes implements OnDestroy {
       }
       this.authors.set(authors);
       this.board.set({ ...next, runs: [...runs.values()].map(entry => entry.run) });
-      this.profiles.set(profiles);
-      this.events.set(events);
+      this.profiles.set(visibleProfiles);
+      this.events.set(visibleIds ? events.filter(event => visibleIds.has(event.user_id)) : events);
+      this.loadedRole = role;
       this.loadedAt.set(Date.now());
       this.boardError.set('');
     } catch {
@@ -227,7 +239,10 @@ export class SharedNotes implements OnDestroy {
   authorId(id: string): string | undefined { return this.authors().get(id); }
 
   canDelete(id: string): boolean {
-    return this.auth.access() === 'owner' || (!!this.auth.access() && this.auth.account()?.id === this.authors().get(id));
+    const role = this.auth.access();
+    const author = this.authors().get(id);
+    return !!role && !!author && (this.auth.account()?.id === author || role === 'owner'
+      || (role === 'co_admin' && this.profiles().some(person => person.user_id === author && person.access_level === 'member')));
   }
 
   async save(note: TrainingNote, run: RunHistory, owner: string): Promise<void> {

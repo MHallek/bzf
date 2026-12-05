@@ -3,6 +3,7 @@ import {
 } from '@angular/core';
 import type { ElementRef, OnDestroy } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import type { Direction, Frame, SimState } from './app.models';
 import { advance, frameFor, start, STATIONS } from './training/simulation.mjs';
 import { spokenRadio } from './training/radio-speech';
@@ -12,9 +13,9 @@ import { SharedNotes } from './notes/shared-notes';
 import { AuthService } from './account/auth.service';
 import { AuthDialog } from './account/auth-dialog';
 import { AccountDialog } from './account/account-dialog';
-import { AdminMemberEditor } from './admin/admin-member-editor';
+import { AdminUserManagement } from './admin/admin-user-management';
 import { AppPresence } from './admin/app-presence';
-import { profileColor } from './account/account-profile';
+import { isAdminRole, profileColor } from './account/account-profile';
 import type { DashboardScope } from './notes/shared-notes';
 import { progressMetrics } from './progress/progress-metrics';
 import type { PracticeEvent } from './progress/progress-metrics';
@@ -25,10 +26,24 @@ type ActiveTurn = { state: SimState; title: string; context: string; playback?: 
 type Turn = (ActiveTurn & ({ kind: 'pilot'; model: string } | { kind: 'listen' }))
   | { kind: 'done'; title: string };
 type NoteFocus = { step: number | null; title: string };
+
+function takeOwnerEmailConfirmation(): string | null {
+  if (typeof window === 'undefined') return null;
+  const url = new URL(window.location.href);
+  const params = new URLSearchParams(url.hash.slice(1));
+  if (!params.has('bzf_email_confirm')) return null;
+  const candidate = params.get('bzf_email_confirm') ?? '';
+  // This is not a Supabase sign-in link. Keep the proof in memory only.
+  params.delete('bzf_email_confirm');
+  url.hash = params.toString();
+  window.history.replaceState(window.history.state, '', url.href);
+  return /^[a-f0-9]{64}$/.test(candidate) ? candidate : null;
+}
+
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [NgTemplateOutlet, ProgressSummary, AuthDialog, AccountDialog, AdminMemberEditor],
+  imports: [NgTemplateOutlet, ProgressSummary, AuthDialog, AccountDialog, AdminUserManagement],
   templateUrl: './app.html',
   styleUrls: ['./app.scss', './progress/progress-dashboard.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -42,9 +57,8 @@ export class App implements OnDestroy {
   readonly panel = signal<DashboardScope | null>(null);
   readonly headerPanel = signal<'auth' | 'account' | null>(null);
   readonly adminFilter = signal('');
-  private readonly memberToEdit = signal<string | null>(null);
-  readonly adminStatus = signal('');
-  private editorTrigger?: HTMLButtonElement;
+  readonly adminView = signal<'progress' | 'users'>('progress');
+  readonly adminRefreshRevision = signal(0);
   readonly editingId = signal<string | null>(null);
   readonly editDraft = signal('');
   readonly notes = signal<NotesData>(readNotes(null));
@@ -55,13 +69,17 @@ export class App implements OnDestroy {
   readonly noteStatus = signal('');
   readonly notesError = signal('');
   readonly noteLimit = NOTE_LIMIT;
+  readonly emailConfirmation = signal(takeOwnerEmailConfirmation());
+  readonly emailConfirmationDone = signal(false);
+  readonly emailConfirmationBusy = signal(false);
+  readonly emailConfirmationError = signal('');
   readonly auth = inject(AuthService);
   readonly cloud = inject(SharedNotes);
   readonly presence = inject(AppPresence);
   private readonly logoutBusy = signal(false);
   readonly authBusy = computed(() => this.auth.busy() || this.logoutBusy());
   readonly logoutError = signal('');
-  readonly isOwner = computed(() => this.auth.access() === 'owner');
+  readonly isAdmin = computed(() => isAdminRole(this.auth.access()));
   readonly shownNotes = computed(() => this.auth.account() ? this.cloud.board() : this.notes());
   readonly filteredNotes = computed(() => {
     const all = this.shownNotes().notes;
@@ -71,13 +89,6 @@ export class App implements OnDestroy {
   readonly profiles = computed(() => [...this.cloud.profiles()].sort((a, b) =>
     a.display_name.localeCompare(b.display_name, 'de') || a.color_slot - b.color_slot));
   private readonly profileMap = computed(() => new Map(this.profiles().map(profile => [profile.user_id, profile])));
-  readonly selectedAdminProfile = computed(() => this.profileMap().get(this.adminFilter()) ?? null);
-  readonly editingMember = computed(() => {
-    const uid = this.memberToEdit();
-    if (!uid || !this.isOwner() || this.panel() !== 'admin') return null;
-    const profile = this.profileMap().get(uid);
-    return profile?.access_level === 'member' ? profile : null;
-  });
   readonly metrics = computed(() => {
     const t = this.cloud.loadedAt();
     if (t === null) return null;
@@ -87,7 +98,7 @@ export class App implements OnDestroy {
   });
   readonly adminUsers = computed(() => {
     const at = this.cloud.loadedAt();
-    if (!this.isOwner() || this.panel() !== 'admin' || at === null) return [];
+    if (!this.isAdmin() || this.panel() !== 'admin' || at === null) return [];
     const notes = new Map<string, number>();
     const byUser = new Map<string, PracticeEvent[]>();
     for (const event of this.cloud.events()) {
@@ -134,7 +145,13 @@ export class App implements OnDestroy {
 
   constructor() {
     this.loadNotes();
-    effect(() => this.presence.showAdmin(this.panel() === 'admin' && !this.headerPanel() && !this.adminFilter()));
+    effect(() => this.presence.showAdmin(this.panel() === 'admin' && !this.headerPanel() && this.adminView() === 'users'));
+    effect(() => {
+      const filter = this.adminFilter();
+      if (this.panel() === 'admin' && filter && this.cloud.loadedAt() !== null && !this.profileMap().has(filter)) {
+        this.adminFilter.set('');
+      }
+    });
     let previousAccount: string | null = null;
     effect(() => {
       const id = this.auth.account()?.id ?? null;
@@ -184,7 +201,48 @@ export class App implements OnDestroy {
     this.enter(start({ direction, lang: 'de', mode: 'oral', preset: 'random', seed }));
   }
 
+  cancelEmailConfirmation(): void {
+    if (this.emailConfirmationBusy() || this.authBusy()) return;
+    this.emailConfirmation.set(null);
+    this.emailConfirmationDone.set(false);
+    this.emailConfirmationError.set('');
+  }
+
+  async confirmOwnerEmailChange(): Promise<void> {
+    const client = this.auth.client;
+    const token = this.emailConfirmation();
+    if (!client || !token || !this.auth.account() || this.auth.recovering()
+      || this.emailConfirmationBusy() || this.authBusy()) return;
+    this.emailConfirmationBusy.set(true);
+    this.emailConfirmationError.set('');
+    try {
+      const { data, error } = await client.functions.invoke<{ ok?: boolean }>('bzf-admin-email', {
+        body: { action: 'confirm', token },
+      });
+      if (error || data?.ok !== true) throw error ?? new Error('Email change not confirmed');
+      this.emailConfirmationDone.set(true);
+      this.emailConfirmation.set(null);
+      // Synchronise the Auth account while keeping the result visible.
+      try { await client.auth.refreshSession(); } catch { /* The address was already updated. */ }
+    } catch (error) {
+      let code: unknown;
+      if (error instanceof FunctionsHttpError) {
+        try { code = (await error.context.json())?.code; } catch { /* generic fallback below */ }
+      }
+      if (code === 'reauth_required') {
+        this.emailConfirmationError.set('Bitte abmelden und mit deiner bisherigen Login-Adresse und deinem Passwort erneut anmelden.');
+      } else if (code === 'mfa_required') {
+        this.emailConfirmationError.set('Für dieses Konto muss auch der zweite Anmeldefaktor bestätigt sein.');
+      } else if (code === 'invalid_link' || code === 'email_conflict' || code === 'email_unavailable') {
+        this.emailConfirmationError.set('Der Link gilt für ein anderes Konto, ist nicht mehr gültig oder die Adresse ist nicht mehr verfügbar.');
+      } else {
+        this.emailConfirmationError.set('Die Bestätigung konnte nicht abgeschlossen werden. Prüfe den Login oder wende dich an den Owner.');
+      }
+    } finally { this.emailConfirmationBusy.set(false); }
+  }
+
   goHome(): void {
+    if (this.emailConfirmation() || this.emailConfirmationDone()) { this.cancelEmailConfirmation(); return; }
     if (this.homeBusy()) return;
     if (this.run?.status === 'running') {
       const dialog = this.leaveDialog()?.nativeElement;
@@ -284,12 +342,12 @@ export class App implements OnDestroy {
   }
 
   openNotesPanel(scope: DashboardScope = 'mine'): void {
-    if (scope === 'admin' && !this.isOwner()) return;
+    if (scope === 'admin' && !this.isAdmin()) return;
     this.loadNotes();
     this.noteStatus.set('');
     this.panel.set(scope);
     this.adminFilter.set('');
-    this.resetMemberEditor();
+    this.adminView.set('progress');
     this.editingId.set(null);
     this.editDraft.set('');
     this.sharedActionError.set('');
@@ -300,7 +358,6 @@ export class App implements OnDestroy {
   closeNotesPanel(restoreFocus = true): void {
     this.cloud.close();
     this.panel.set(null);
-    this.resetMemberEditor();
     this.editingId.set(null);
     this.editDraft.set('');
     if (restoreFocus) {
@@ -309,42 +366,30 @@ export class App implements OnDestroy {
   }
 
   setAdminFilter(uid: string): void {
-    if (!this.isOwner() || this.panel() !== 'admin' || (uid && !this.profileMap().has(uid))) return;
+    if (!this.isAdmin() || this.panel() !== 'admin' || (uid && !this.profileMap().has(uid))) return;
     this.adminFilter.set(uid);
-    this.resetMemberEditor();
     this.editingId.set(null);
     this.editDraft.set('');
   }
 
-  openMemberEditor(uid: string, trigger: HTMLButtonElement): void {
-    if (!this.isOwner() || this.panel() !== 'admin' || this.editingMember()
-      || this.auth.account()?.id === uid || this.profileMap().get(uid)?.access_level !== 'member') return;
-    this.editorTrigger = trigger;
-    this.adminStatus.set('');
-    this.memberToEdit.set(uid);
+  refreshDashboard(): void {
+    if (this.panel() === 'admin' && this.isAdmin() && this.adminView() === 'users') {
+      this.adminRefreshRevision.update(value => value + 1);
+      this.presence.refreshAdmin();
+    }
+    void this.cloud.refresh();
   }
 
-  closeMemberEditor(): void {
-    const trigger = this.editorTrigger;
-    this.resetMemberEditor();
-    afterNextRender(() => { if (trigger?.isConnected) trigger.focus(); }, { injector: this.injector });
-  }
-
-  memberSaved(uid: string): void {
-    if (!this.isOwner() || this.panel() !== 'admin' || this.memberToEdit() !== uid) return;
-    this.closeMemberEditor();
-    this.adminStatus.set('Member-Profil aktualisiert.');
-    this.cloud.profileUpdated();
-  }
-
-  private resetMemberEditor(): void {
-    this.memberToEdit.set(null);
-    this.adminStatus.set('');
-    this.editorTrigger = undefined;
+  setAdminView(view: 'progress' | 'users'): void {
+    if (!this.isAdmin() || this.panel() !== 'admin' || this.adminView() === view) return;
+    if (view === 'progress' && this.adminFilter() && !this.profileMap().has(this.adminFilter())) {
+      this.setAdminFilter('');
+    }
+    this.adminView.set(view);
   }
 
   noteAuthor(id: string): { name: string; color: string } | null {
-    if (!this.isOwner() || !this.auth.account()) return null;
+    if (!this.auth.account() || (this.auth.access() !== 'owner' && !(this.isAdmin() && this.panel() === 'admin'))) return null;
     const uid = this.cloud.authorId(id);
     if (!uid) return null;
     const profile = this.profileMap().get(uid);

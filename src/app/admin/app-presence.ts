@@ -1,4 +1,5 @@
 import { effect, inject, Injectable, signal } from '@angular/core';
+import { isAdminRole } from '../account/account-profile';
 import { AuthService } from '../account/auth.service';
 
 type Activity = { user_id: string; last_seen_at: string; is_online: boolean };
@@ -9,6 +10,7 @@ export class AppPresence {
   private readonly auth = inject(AuthService);
   private readonly document = typeof document === 'undefined' ? null : document;
   private readonly adminVisible = signal(false);
+  private readonly refreshRevision = signal(0);
   private readonly rows = signal(new Map<string, Activity>());
 
   constructor() {
@@ -43,7 +45,9 @@ export class AppPresence {
       const client = this.auth.client;
       const doc = this.document;
       const win = doc?.defaultView;
-      if (!uid || !client || !doc || !win || this.auth.recovering() || this.auth.access() !== 'owner' || !this.adminVisible()) return;
+      const role = this.auth.access();
+      this.refreshRevision();
+      if (!uid || !client || !doc || !win || this.auth.recovering() || !isAdminRole(role) || !this.adminVisible()) return;
       let active = true;
       let pending = false;
       const load = async () => {
@@ -51,7 +55,7 @@ export class AppPresence {
         pending = true;
         try {
           const { data, error } = await client.rpc('bzf_owner_activity');
-          if (!active || doc.visibilityState !== 'visible' || this.auth.account()?.id !== uid || this.auth.access() !== 'owner') return;
+          if (!active || doc.visibilityState !== 'visible' || this.auth.account()?.id !== uid || this.auth.access() !== role) return;
           const list: Activity[] = !error && Array.isArray(data) ? data : [];
           this.rows.set(new Map(list.map(item => [item.user_id, item] as const)));
         } catch {
@@ -76,7 +80,9 @@ export class AppPresence {
 
   showAdmin(visible: boolean): void { this.adminVisible.set(visible); }
 
+  refreshAdmin(): void { this.refreshRevision.update(value => value + 1); }
+
   forUser(uid: string): Activity | undefined {
-    return this.auth.access() === 'owner' ? this.rows().get(uid) : undefined;
+    return isAdminRole(this.auth.access()) ? this.rows().get(uid) : undefined;
   }
 }
