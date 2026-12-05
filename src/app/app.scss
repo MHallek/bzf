@@ -20,8 +20,7 @@
   padding-block: clamp(1.5rem, 6vw, 3rem);
 }
 
-.topbar,
-.secondary {
+.topbar {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -176,20 +175,36 @@ button:focus-visible {
 }
 
 .secondary {
-  justify-content: flex-end;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: .25rem .5rem;
   margin-top: .35rem;
 }
 
+.secondary-start,
 .secondary-note {
   display: flex;
   align-items: center;
   gap: .25rem;
-  margin-inline-start: auto;
+}
+
+.secondary-start {
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.secondary-audio,
+.secondary-note {
+  justify-self: end;
+}
+
+.secondary button {
+  padding-inline: clamp(.35rem, 2vw, .75rem);
 }
 
 .secondary-note button {
-  padding-inline: clamp(.35rem, 2vw, .75rem);
+  white-space: nowrap;
 }
 
 .run-signin {

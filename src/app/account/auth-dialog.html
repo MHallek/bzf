@@ -1,15 +1,6 @@
 <section class="account-card" aria-labelledby="auth-title">
-  <div class="panel-head">
-    <h2 #heading id="auth-title" tabindex="-1">{{ recovery() ? 'Neues Passwort' : mode() === 'forgot' ? 'Passwort
-      vergessen' : mode() === 'register' ? 'Registrierung' : 'Login' }}</h2>
-    @if (recovery()) {
-    <button type="button" class="quiet" [disabled]="auth.busy()" (click)="cancelRecovery()">Abbrechen</button>
-    } @else {
-    <button type="button" class="quiet" [disabled]="auth.busy()" (click)="closed.emit()">
-      {{ inTraining() ? 'Zur Übung' : 'Zurück' }}
-    </button>
-    }
-  </div>
+  <h2 #heading id="auth-title" tabindex="-1">{{ recovery() ? 'Neues Passwort' : mode() === 'forgot' ? 'Passwort
+    vergessen' : mode() === 'register' ? 'Registrierung' : 'Login' }}</h2>
   @if (!auth.configured) {
   <p class="notice" role="alert">Die Anmeldung ist für diese Installation noch nicht eingerichtet.</p>
   } @else if (recovery()) {
@@ -31,8 +22,6 @@
       [readOnly]="auth.busy()" (input)="emailValue.set(resetEmail.value)">
     <div class="form-actions">
       <button type="submit" class="primary" [disabled]="auth.busy()">Link anfordern</button>
-      <button type="button" class="quiet outline" [disabled]="auth.busy()" (click)="switchMode('login')">Zur
-        Anmeldung</button>
     </div>
   </form>
   } @else {
@@ -59,10 +48,10 @@
       <button type="submit" class="primary" [disabled]="auth.busy()">
         {{ mode() === 'register' ? 'Konto erstellen' : 'Anmelden' }}
       </button>
+      @if (mode() === 'login') {
       <button type="button" class="quiet outline" [disabled]="auth.busy()"
-        (click)="switchMode(mode() === 'register' ? 'login' : 'register', password)">
-        {{ mode() === 'register' ? 'Zur Anmeldung' : 'Registrieren' }}
-      </button>
+        (click)="switchMode('register', password)">Registrieren</button>
+      }
     </div>
     @if (mode() === 'login') {
     <button type="button" class="quiet forgot-link" [disabled]="auth.busy()"

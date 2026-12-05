@@ -119,27 +119,43 @@
     }
   </ng-template>
 
-  <ng-template #audioRow>
+  <ng-template #viewFooter let-back="back">
     <div class="secondary">
-      <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
+      <div class="secondary-start">
+        <ng-container [ngTemplateOutlet]="back"></ng-container>
+      </div>
+      <div class="secondary-audio">
+        <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
+      </div>
     </div>
+  </ng-template>
+
+  <ng-template #authFooter let-dialog>
+    <ng-template #authBack>
+      <button type="button" class="quiet" [disabled]="authBusy()" (click)="dialog.goBack()">{{ dialog.backLabel()
+        }}</button>
+    </ng-template>
+    <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: authBack }"></ng-container>
   </ng-template>
 
   <main>
     @let account = auth.account();
     @let current = turn();
     @if (auth.recovering()) {
-    <app-auth-dialog [recovery]="true" />
-    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
+    <app-auth-dialog #recoveryDialog [recovery]="true" />
+    <ng-container [ngTemplateOutlet]="authFooter"
+      [ngTemplateOutletContext]="{ $implicit: recoveryDialog }"></ng-container>
     } @else if (headerPanel() === 'auth' && !account) {
-    <app-auth-dialog (closed)="closeHeaderPanel()" />
-    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
+    <app-auth-dialog #loginDialog (closed)="closeHeaderPanel()" />
+    <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: loginDialog }"></ng-container>
     } @else if (headerPanel() === 'account' && account) {
-    <app-account-dialog (closed)="closeHeaderPanel()" (saved)="cloud.profileUpdated()" />
-    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
+    <app-account-dialog (saved)="cloud.profileUpdated()" />
+    <ng-template #accountBack>
+      <button type="button" class="quiet" [disabled]="authBusy()" (click)="closeHeaderPanel()">Zurück</button>
+    </ng-template>
+    <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: accountBack }"></ng-container>
     } @else if (panel(); as view) {
     <nav class="dashboard-nav" aria-label="Trainer-Bereiche">
-      <button type="button" class="quiet" (click)="closeNotesPanel()">← Zur Auswahl</button>
       <button type="button" class="quiet outline" [attr.aria-current]="view === 'mine' ? 'page' : null"
         (click)="openNotesPanel('mine')">Fortschritt</button>
       @if (isOwner()) {
@@ -298,15 +314,17 @@
       @if (!account && notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
       <p class="feedback" role="status">{{ noteStatus() }}</p>
     </section>
-    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
+    <ng-template #dashboardBack>
+      <button type="button" class="quiet" (click)="closeNotesPanel()">Zur Auswahl</button>
+    </ng-template>
+    <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: dashboardBack }"></ng-container>
     } @else if (noteGate() && auth.configured && auth.ready() && !account) {
     <app-auth-dialog #noteLogin [inTraining]="true" (closed)="cancelNoteAccess()" />
-    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
+    <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: noteLogin }"></ng-container>
     } @else if (noteGate()) {
     <section class="card" aria-labelledby="note-auth-title">
       <div class="panel-head">
         <h2 #gateHeading id="note-auth-title" tabindex="-1">Notiz zum Verlauf</h2>
-        <button type="button" class="quiet" [disabled]="authBusy()" (click)="cancelNoteAccess()">Zur Übung</button>
       </div>
       @if (!auth.configured) {
       <p class="notice" role="alert">Die Anmeldung für Notizen ist nicht eingerichtet. Die Übung kannst du ohne
@@ -334,7 +352,10 @@
       }
       }
     </section>
-    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
+    <ng-template #gateBack>
+      <button type="button" class="quiet" [disabled]="authBusy()" (click)="cancelNoteAccess()">Zur Übung</button>
+    </ng-template>
+    <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: gateBack }"></ng-container>
     } @else if (current) {
     <section class="card" aria-labelledby="turn-title">
       <h2 id="turn-title">{{ current.title }}</h2>
@@ -364,10 +385,6 @@
       @if (cloud.progressWriteError()) {
       <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
       }
-      <div class="actions">
-        <button #nextAction type="button" class="primary" [disabled]="homeBusy()" (click)="goHome()">Zur
-          Auswahl</button>
-      </div>
       } @else {
       @if (current.playback; as playback) {
       <div class="radio" aria-live="polite">
@@ -404,12 +421,16 @@
     </section>
 
     <div class="secondary">
-      @if (current.kind !== 'done') {
-      @if (audio() && current.playback) {
-      <button type="button" class="quiet" (click)="replay()">Funkspruch wiederholen</button>
-      }
-      <button type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Beenden</button>
-      }
+      <div class="secondary-start">
+        @if (current.kind === 'done') {
+        <button #nextAction type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Zur Auswahl</button>
+        } @else {
+        <button type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Beenden</button>
+        @if (audio() && current.playback) {
+        <button type="button" class="quiet" (click)="replay()">Funkspruch wiederholen</button>
+        }
+        }
+      </div>
       <div class="secondary-note">
         <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
         <button #noteButton type="button" class="quiet" [attr.aria-expanded]="noteFocus() !== null"
@@ -454,7 +475,7 @@
         }
       </div>
     </section>
-    <ng-container [ngTemplateOutlet]="audioRow"></ng-container>
+    <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: null }"></ng-container>
     }
   </main>
 </div>

@@ -1,8 +1,5 @@
 <section class="account-card" aria-labelledby="account-title">
-  <div class="panel-head">
-    <h2 #heading id="account-title" tabindex="-1">Dein Konto</h2>
-    <button type="button" class="quiet" [disabled]="auth.busy()" (click)="closed.emit()">Zurück</button>
-  </div>
+  <h2 #heading id="account-title" tabindex="-1">Dein Konto</h2>
   @if (auth.account(); as account) {
   <p class="context">{{ account.email }} @if (auth.access(); as role) { · {{ role === 'owner' ? 'Owner' : 'Member' }} }
     @else if (auth.trainingBlocked()) { · Member }</p>
@@ -20,8 +17,6 @@
     kannst du weiterhin üben.</p>
   } @else if (loading()) {
   <p class="context" role="status">Profil wird geladen …</p>
-  }
-  @if (auth.access() === 'member' || auth.trainingBlocked()) {
   }
   @if (loadError()) {
   <p class="notice" role="alert">{{ loadError() }}</p>
