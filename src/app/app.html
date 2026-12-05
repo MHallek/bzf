@@ -401,7 +401,8 @@
       <div class="secondary-note">
         <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
         <button #noteButton type="button" class="quiet" [attr.aria-expanded]="noteFocus() !== null"
-          [attr.aria-controls]="noteFocus() ? 'note-form' : null" [disabled]="noteBusy()" (click)="openNote()">Notiz</button>
+          [attr.aria-controls]="noteFocus() ? 'note-form' : null" [disabled]="noteBusy()" (click)="openNote()">Notiz zum
+          Verlauf</button>
       </div>
     </div>
     @if (noteFocus(); as focus) {
@@ -441,10 +442,13 @@
         }
       </div>
     </section>
+    <div class="secondary">
+      <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
+    </div>
     }
   </main>
 
-  @if (!turn() || auth.recovering() || headerPanel() || panel() || noteGate()) {
+  @if (auth.recovering() || headerPanel() || panel() || noteGate()) {
   <div class="audio-footer">
     <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
   </div>
