@@ -10,12 +10,16 @@ permissions:
   pages: write
   id-token: write
 
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outcome == 'success' && steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url }}
 
     steps:
       - uses: actions/checkout@v4
@@ -40,5 +44,16 @@ jobs:
         with:
           path: dist/pages/browser
 
-      - uses: actions/deploy-pages@v4
+      - name: Auf GitHub Pages veröffentlichen
+        uses: actions/deploy-pages@v4
         id: deployment
+        continue-on-error: true
+
+      - name: Vor dem zweiten Versuch kurz warten
+        if: ${{ !cancelled() && steps.deployment.outcome == 'failure' }}
+        run: sleep 30
+
+      - name: Veröffentlichung einmal wiederholen
+        if: ${{ !cancelled() && steps.deployment.outcome == 'failure' }}
+        uses: actions/deploy-pages@v4
+        id: deployment_retry
