@@ -235,7 +235,7 @@ export class App implements OnDestroy {
       if (error || data?.ok !== true) throw error ?? new Error('Email change not confirmed');
       this.emailConfirmation.set(null);
       if (this.auth.account()?.id === uid) {
-        this.auth.showNotice('Neue E-Mail bestätigt');
+        this.auth.showNotice('E-Mail geändert');
         this.focusNextAction();
         // Read the live Auth user; do not overwrite a different browser session.
         void this.auth.syncAccountEmail();
