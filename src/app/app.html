@@ -1,4 +1,5 @@
-<div class="shell" [class.dashboard-shell]="panel() !== null && !headerPanel()">
+<div class="shell" [class.dashboard-shell]="panel() !== null && !headerPanel()"
+  [class.theory-shell]="theoryOpen() && !headerPanel() && !auth.recovering() && !emailConfirmation()">
   <header class="topbar">
     <h1>
       <button type="button" class="brand-home" aria-label="BZF-Trainer EDDK – zur Startseite"
@@ -6,27 +7,27 @@
     </h1>
     <div class="header-actions">
       @if (!auth.recovering() && !emailConfirmation()) {
-      <button #headerButton type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
-        (click)="openHeaderPanel()">{{ auth.account() ? 'Konto' : 'Login' }}</button>
-      @if (auth.account()) {
-      <button type="button" class="quiet" [disabled]="authBusy() || boardBusy() || noteBusy()"
-        (click)="signOut()">Logout</button>
-      }
+        <button #headerButton type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
+          (click)="openHeaderPanel()">{{ auth.account() ? 'Konto' : 'Login' }}</button>
+        @if (auth.account()) {
+          <button type="button" class="quiet" [disabled]="authBusy() || boardBusy() || noteBusy()"
+            (click)="signOut()">Logout</button>
+        }
       }
     </div>
   </header>
   @if (logoutError()) {
-  <p class="notice global-notice" role="alert">{{ logoutError() }}</p>
+    <p class="notice global-notice" role="alert">{{ logoutError() }}</p>
   }
 
   <div class="auth-announcement" role="status" aria-atomic="true">
     @if (auth.authNotice(); as notice) { <p class="auth-toast">{{ notice }}</p> }
   </div>
   @if (auth.emailLinkError(); as error) {
-  <div class="notice link-error">
-    <p role="alert">{{ error }}</p>
-    <button type="button" class="quiet" (click)="auth.dismissEmailLinkError()">Schließen</button>
-  </div>
+    <div class="notice link-error">
+      <p role="alert">{{ error }}</p>
+      <button type="button" class="quiet" (click)="auth.dismissEmailLinkError()">Schließen</button>
+    </div>
   }
 
   <dialog #leaveDialog class="card leave-dialog" aria-labelledby="leave-title" aria-describedby="leave-description">
@@ -46,76 +47,136 @@
       (click)="toggleAudio()">Ton {{ audio() ? 'an' : 'aus' }}</button>
   </ng-template>
 
-  <ng-template #notesList>
-    @if (filteredNotes().length) {
-    <ul class="note-list" aria-label="Übungsnotizen">
-      @for (note of filteredNotes(); track note.id) {
-      @let history = runFor(note.runId);
-      <li class="note-item">
-        <p class="note-meta">
-          @if (noteAuthor(note.id); as author) {
-          <span class="author-name"><span class="author-dot" aria-hidden="true"
-              [style.background-color]="author.color"></span>{{ author.name }}</span> ·
-          }
-          @if (history) { {{ history.direction === 'arrival' ? 'Anflug' : 'Abflug' }} · }
-          <time [attr.datetime]="note.createdAt">{{ formatNoteDate(note.createdAt) }}</time>
-          @if (note.step; as step) { · Schritt {{ step }} }
-        </p>
-        @if (editingId() === note.id) {
-        <form class="note-form edit-form" (submit)="saveEditedNote($event, note.id)">
-          <label [attr.for]="'edit-' + note.id">Notiz bearbeiten</label>
-          <textarea #editText [id]="'edit-' + note.id" rows="3" [value]="editDraft()" required
-            [attr.maxlength]="noteLimit" [readOnly]="boardBusy()" (input)="editDraft.set(editText.value)"></textarea>
-          <div class="note-actions">
-            <button type="button" class="quiet" [disabled]="boardBusy()" (click)="cancelEditNote()">Abbrechen</button>
-            <button type="submit" class="primary" [disabled]="boardBusy() || !editDraft().trim()">Speichern</button>
-          </div>
-        </form>
-        } @else {
-        <p class="note-text">{{ note.text }}</p>
-        }
-        @if (history) {
-        <details class="note-history">
-          <summary>Funkverlauf ({{ history.steps.length }})</summary>
-          <p class="note-meta">
-            @switch (history.status) {
-            @case ('completed') { Übung abgeschlossen }
-            @case ('stopped') { Übung vorzeitig beendet }
-            @default { Zuletzt gespeicherter Stand }
-            }
-          </p>
-          <ol class="history-list">
-            @for (step of history.steps; track $index) {
-            <li [class.marked-step]="note.step === $index + 1">
-              <p><strong>{{ step.title }}</strong>
-                @if (note.step === $index + 1) { <span class="step-tag">Zu dieser Notiz</span> }
-              </p>
-              @if (step.atc) { <p><b>{{ step.station }}:</b> {{ step.atc }}</p> }
-              @if (step.context) { <p class="note-meta">{{ step.context }}</p> }
-              @if (step.model) { <p><b>Musterlösung:</b> {{ step.model }}</p> }
-              @if (step.rating) {
-              <p class="note-meta">Selbst bewertet: {{ step.rating === 'correct' ? 'Richtig' : 'Falsch' }}</p>
-              }
-            </li>
-            }
-          </ol>
-        </details>
-        }
-        @if (editingId() !== note.id && (!auth.account() || cloud.canDelete(note.id))) {
-        <div class="note-actions">
-          @if (auth.account()) {
-          <button type="button" class="quiet outline" [disabled]="boardBusy() || authBusy()"
-            (click)="beginEditNote(note.id, note.text)">Bearbeiten</button>
-          }
-          <button type="button" class="quiet" [disabled]="boardBusy() || authBusy()"
-            (click)="deleteNote(note.id)">Löschen</button>
-        </div>
-        }
-      </li>
+  <ng-template #noteRunHistory let-history let-singleStep="singleStep">
+    <details class="note-history">
+      <summary>Funkverlauf ({{ history.steps.length }})</summary>
+      <ng-container [ngTemplateOutlet]="historyContent"
+        [ngTemplateOutletContext]="{ $implicit: history, singleStep: singleStep }"></ng-container>
+    </details>
+  </ng-template>
+
+  <ng-template #historyContent let-history let-singleStep="singleStep" let-notesByStep="notesByStep" let-unassignedNotes="unassignedNotes">
+    <p class="note-meta">
+      @switch (history.status) {
+        @case ('completed') { Übung abgeschlossen }
+        @case ('stopped') { Übung vorzeitig beendet }
+        @default { Zuletzt gespeicherter Stand }
       }
-    </ul>
+    </p>
+    @if (unassignedNotes?.length) {
+      <p class="note-meta">Notizen ohne zugeordneten Funkschritt</p>
+      <ng-container [ngTemplateOutlet]="notesList"
+        [ngTemplateOutletContext]="{ entries: unassignedNotes, grouped: true }"></ng-container>
+    }
+    <ol class="history-list">
+      @for (step of history.steps; track $index) {
+        @let stepNotes = notesByStep?.get($index + 1);
+        <li [class.marked-step]="!!stepNotes?.length || singleStep === $index + 1"
+          [class.annotated-step]="!!stepNotes?.length">
+          <p><strong>{{ step.title }}</strong>
+            @if (stepNotes?.length || singleStep === $index + 1) { <span class="step-tag">Notiz zu diesem Schritt</span> }
+          </p>
+          @if (step.atc) { <p><b>{{ step.station }}:</b> {{ step.atc }}</p> }
+          @if (step.context) { <p class="note-meta">{{ step.context }}</p> }
+          @if (step.model) { <p><b>Musterlösung:</b> {{ step.model }}</p> }
+          @if (step.rating) {
+            <p class="note-meta">Selbst bewertet: {{ step.rating === 'correct' ? 'Richtig' : 'Falsch' }}</p>
+          }
+          @if (stepNotes?.length) {
+            <div class="step-notes">
+              <ng-container [ngTemplateOutlet]="notesList"
+                [ngTemplateOutletContext]="{ entries: stepNotes, grouped: true }"></ng-container>
+            </div>
+          }
+        </li>
+      }
+    </ol>
+  </ng-template>
+
+  <ng-template #groupedNotesList>
+    @if (noteRuns().length) {
+      <ul class="note-list" aria-label="Durchläufe mit Übungsnotizen">
+        @for (group of noteRuns(); track group.key) {
+          <li class="note-item">
+            <details class="note-run">
+              <summary>
+                @if (panel() === 'admin' && isAdmin()) {
+                  @if (noteAuthor(group.notes[0].id); as author) {
+                    <span class="author-name"><span class="author-dot" aria-hidden="true"
+                      [style.background-color]="author.color"></span>{{ author.name }}</span> ·
+                  }
+                }
+                {{ group.history ? (group.history.direction === 'arrival' ? 'Anflug' : 'Abflug') : 'Durchlauf' }} ·
+                <time [attr.datetime]="group.lastNoteAt">{{ formatNoteDate(group.lastNoteAt) }}</time>
+                <span class="note-run-count">· {{ numberFormat.format(group.notes.length) }} {{ group.notes.length === 1 ? 'Notiz' : 'Notizen' }}</span>
+              </summary>
+              @if (group.history; as history) {
+                <section class="note-history note-run-history" aria-label="Funkverlauf">
+                  <h4>Funkverlauf</h4>
+                  <ng-container [ngTemplateOutlet]="historyContent"
+                    [ngTemplateOutletContext]="{ $implicit: history, notesByStep: group.notesByStep, unassignedNotes: group.unassignedNotes }"></ng-container>
+                </section>
+              } @else {
+                <p class="note-meta">Kein Funkverlauf gespeichert.</p>
+                <ng-container [ngTemplateOutlet]="notesList"
+                  [ngTemplateOutletContext]="{ entries: group.unassignedNotes, grouped: true }"></ng-container>
+              }
+            </details>
+          </li>
+        }
+      </ul>
     } @else {
-    <p class="context">Keine offenen Notizen.</p>
+      <p class="context">Keine offenen Notizen.</p>
+    }
+  </ng-template>
+
+  <ng-template #notesList let-entries="entries" let-grouped="grouped">
+    @if (entries.length) {
+      <ul class="note-list" aria-label="Übungsnotizen">
+        @for (note of entries; track note.id) {
+          @let history = runFor(note.runId);
+          <li class="note-item">
+            <p class="note-meta">
+              @if (noteAuthor(note.id); as author) {
+                <span class="author-name"><span class="author-dot" aria-hidden="true"
+                  [style.background-color]="author.color"></span>{{ author.name }}</span> ·
+              }
+              @if (!grouped && history) { {{ history.direction === 'arrival' ? 'Anflug' : 'Abflug' }} · }
+              <time [attr.datetime]="note.createdAt">{{ formatNoteDate(note.createdAt) }}</time>
+              @if (note.step; as step) { · Schritt {{ step }} }
+            </p>
+            @if (editingId() === note.id) {
+              <form class="note-form edit-form" (submit)="saveEditedNote($event, note.id)">
+                <label [attr.for]="'edit-' + note.id">Notiz bearbeiten</label>
+                <textarea #editText [id]="'edit-' + note.id" rows="3" [value]="editDraft()" required
+                  [attr.maxlength]="noteLimit" [readOnly]="boardBusy()" (input)="editDraft.set(editText.value)"></textarea>
+                <div class="note-actions">
+                  <button type="button" class="quiet" [disabled]="boardBusy()" (click)="cancelEditNote()">Abbrechen</button>
+                  <button type="submit" class="primary" [disabled]="boardBusy() || !editDraft().trim()">Speichern</button>
+                </div>
+              </form>
+            } @else {
+              <p class="note-text">{{ note.text }}</p>
+            }
+            @if (!grouped && history) {
+              <ng-container [ngTemplateOutlet]="noteRunHistory"
+                [ngTemplateOutletContext]="{ $implicit: history, singleStep: note.step }"></ng-container>
+            }
+            @if (editingId() !== note.id && (!auth.account() || cloud.canDelete(note.id))) {
+              <div class="note-actions">
+                @if (auth.account()) {
+                  <button type="button" class="quiet outline" [disabled]="boardBusy() || authBusy()"
+                    (click)="beginEditNote(note.id, note.text)">Bearbeiten</button>
+                }
+                <button type="button" class="quiet" [disabled]="boardBusy() || authBusy()"
+                  (click)="deleteNote(note.id)">Löschen</button>
+              </div>
+            }
+          </li>
+        }
+      </ul>
+    } @else {
+      <p class="context">Keine offenen Notizen.</p>
     }
   </ng-template>
 
@@ -132,8 +193,7 @@
 
   <ng-template #authFooter let-dialog>
     <ng-template #authBack>
-      <button type="button" class="quiet" [disabled]="authBusy()" (click)="dialog.goBack()">{{ dialog.backLabel()
-        }}</button>
+      <button type="button" class="quiet" [disabled]="authBusy()" (click)="dialog.goBack()">{{ dialog.backLabel() }}</button>
     </ng-template>
     <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: authBack }"></ng-container>
   </ng-template>
@@ -142,363 +202,334 @@
     @let account = auth.account();
     @let current = turn();
     @if (auth.recovering()) {
-    <div class="auth-view">
-      <app-auth-dialog #recoveryDialog [recovery]="true" />
-      <ng-container [ngTemplateOutlet]="authFooter"
-        [ngTemplateOutletContext]="{ $implicit: recoveryDialog }"></ng-container>
-    </div>
+      <div class="auth-view">
+        <app-auth-dialog #recoveryDialog [recovery]="true" />
+        <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: recoveryDialog }"></ng-container>
+      </div>
     } @else if (emailConfirmation()) {
-    <div class="auth-view">
-      <section class="card confirm-email-card" aria-labelledby="confirm-email-title">
-        <h2 id="confirm-email-title">Neue Login-Adresse bestätigen</h2>
-        @if (!auth.ready()) {
-        <p class="context" role="status">Anmeldung wird geprüft …</p>
-        } @else if (!account) {
-        <p class="context">Melde dich zuerst an.</p>
+      <div class="auth-view">
+        <section class="card confirm-email-card" aria-labelledby="confirm-email-title">
+          <h2 id="confirm-email-title">Neue Login-Adresse bestätigen</h2>
+          @if (!auth.ready()) {
+            <p class="context" role="status">Anmeldung wird geprüft …</p>
+          } @else if (!account) {
+            <p class="context">Melde dich zuerst an.</p>
+          } @else {
+            <form class="email-proof-form" (submit)="submitEmailConfirmation($event, confirmPassword)">
+              <label for="email-proof-password">Bestätige die Mail mit deinem Passwort</label>
+              <input #confirmPassword id="email-proof-password" type="password" autocomplete="current-password"
+                required maxlength="1024" [readOnly]="emailConfirmationBusy() || authBusy()">
+              @if (emailConfirmationError()) { <p class="notice" role="alert">{{ emailConfirmationError() }}</p> }
+              <div class="actions">
+                <button type="submit" class="primary" [disabled]="emailConfirmationBusy() || authBusy()">
+                  {{ emailConfirmationBusy() ? 'Wird bestätigt …' : 'Bestätigen' }}
+                </button>
+              </div>
+            </form>
+          }
+        </section>
+        @if (auth.ready() && !account) {
+          <app-auth-dialog #confirmLogin [loginAction]="signInForEmailConfirmation" (closed)="cancelEmailConfirmation()" />
+          <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: confirmLogin }"></ng-container>
         } @else {
-        <form class="email-proof-form" (submit)="submitEmailConfirmation($event, confirmPassword)">
-          <label for="email-proof-password">Bestätige die Mail mit deinem Passwort</label>
-          <input #confirmPassword id="email-proof-password" type="password" autocomplete="current-password" required
-            maxlength="1024" [readOnly]="emailConfirmationBusy() || authBusy()">
-          @if (emailConfirmationError()) { <p class="notice" role="alert">{{ emailConfirmationError() }}</p> }
-          <div class="actions">
-            <button type="submit" class="primary" [disabled]="emailConfirmationBusy() || authBusy()">
-              {{ emailConfirmationBusy() ? 'Wird bestätigt …' : 'Bestätigen' }}
+          <ng-template #emailConfirmBack>
+            <button type="button" class="quiet" [disabled]="emailConfirmationBusy() || authBusy()"
+              (click)="cancelEmailConfirmation()">Abbrechen</button>
+            @if (account && !emailConfirmationBusy()) {
+              <button type="button" class="quiet" [disabled]="authBusy()" (click)="signOut()">Konto wechseln</button>
+            }
+          </ng-template>
+          <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: emailConfirmBack }"></ng-container>
+        }
+      </div>
+    } @else if (headerPanel() === 'auth' && !account) {
+      <div class="auth-view">
+        <app-auth-dialog #loginDialog (closed)="closeHeaderPanel()" />
+        <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: loginDialog }"></ng-container>
+      </div>
+    } @else if (headerPanel() === 'account' && account) {
+      <app-account-dialog (saved)="cloud.profileUpdated()" />
+      <ng-template #accountBack>
+        <button type="button" class="quiet" [disabled]="authBusy()" (click)="closeHeaderPanel()">Zurück</button>
+      </ng-template>
+      <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: accountBack }"></ng-container>
+    } @else if (panel(); as view) {
+      <div [class.auth-view]="auth.ready() && !account && !notes().notes.length">
+        <nav class="dashboard-nav" aria-label="Trainer-Bereiche">
+          <button type="button" class="quiet outline" [attr.aria-current]="view === 'mine' ? 'page' : null"
+            (click)="openNotesPanel('mine')">Fortschritt</button>
+          @if (isAdmin()) {
+            <button type="button" class="quiet outline" [attr.aria-current]="view === 'admin' ? 'page' : null"
+              (click)="openNotesPanel('admin')">Admin</button>
+          }
+        </nav>
+        <section class="card dashboard-card" [class.progress-signin-card]="auth.ready() && !account" aria-labelledby="dashboard-title">
+          <div class="panel-head dashboard-head">
+            <div>
+              <h2 #notesHeading id="dashboard-title" tabindex="-1">{{ view === 'admin' && isAdmin() ? 'Admin' : 'Fortschritt' }}</h2>
+            </div>
+            @if (account && (view === 'mine' || isAdmin())) {
+              <button type="button" class="quiet outline" [disabled]="cloud.loading()" (click)="refreshDashboard()">Aktualisieren</button>
+            }
+          </div>
+          @if (!auth.ready()) {
+            <p class="context" role="status">Anmeldung wird geprüft …</p>
+          } @else if (!account) {
+            <p class="context">Mit einem Konto sind Lernstand und Notizen auf allen Geräten verfügbar.</p>
+            @if (auth.configured) {
+              <div class="actions progress-login-actions"><button type="button" class="primary" (click)="openHeaderPanel()">Login / Registrieren</button></div>
+            } @else {
+              <p class="notice" role="status">Supabase ist für diese Installation nicht eingerichtet.</p>
+            }
+          } @else if (view === 'admin' && !isAdmin()) {
+            <p class="notice" role="status">Du hast keinen Zugriff auf den Admin-Bereich.</p>
+          } @else if (auth.trainingBlocked()) {
+            <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen und Fortschritt ist für dein Konto gesperrt. An- und Abflüge kannst du weiterhin üben.</p>
+          } @else {
+            @if (cloud.progressWriteError()) {
+              <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
+            } @else if (cloud.progressPending()) {
+              <p class="context note-meta" role="status">Neue Bewertungen werden synchronisiert …</p>
+            }
+            @if (cloud.boardError()) { <p class="notice" role="alert">{{ cloud.boardError() }}</p> }
+            @if (cloud.loading()) { <p class="context" role="status">Fortschritt und Notizen werden geladen …</p> }
+            @if (view === 'admin') {
+              <div class="admin-view-switch" role="group" aria-label="Admin-Ansicht">
+                <button type="button" [attr.aria-pressed]="adminView() === 'progress'"
+                  (click)="setAdminView('progress')">Fortschritte</button>
+                <button type="button" [attr.aria-pressed]="adminView() === 'users'"
+                  (click)="setAdminView('users')">Usermanagement</button>
+              </div>
+            }
+            @if (view === 'admin' && adminView() === 'users') {
+              @if (cloud.loadedAt() !== null) {
+                <app-admin-user-management [profiles]="profiles()" [refreshRevision]="adminRefreshRevision()" />
+              }
+            } @else {
+              @if (metrics(); as report) {
+                @if (view === 'admin') {
+                  <div class="admin-filter">
+                    <label for="admin-profile">Nutzer filtern</label>
+                    <select #userFilter id="admin-profile" [value]="adminFilter()" (change)="setAdminFilter(userFilter.value)">
+                      <option value="">Alle Nutzer</option>
+                      @for (person of profiles(); track person.user_id) {
+                        <option [value]="person.user_id" [selected]="adminFilter() === person.user_id">{{ person.display_name }} · {{ person.color_slot }}{{ person.training_enabled ? '' : ' · Gesperrt' }}</option>
+                      }
+                    </select>
+                  </div>
+                  @if (!adminFilter()) {
+                    <p class="context note-meta">{{ numberFormat.format(report.activeUsers) }} von {{ numberFormat.format(profiles().length) }} Konten in den letzten 7 Tagen aktiv.</p>
+                  }
+                }
+                <app-progress-summary [metrics]="report" [personal]="view === 'mine' || !!adminFilter()"></app-progress-summary>
+                @if (view === 'admin' && !adminFilter() && adminUsers().length) {
+                  <h3 class="dash-subtitle">Fortschritte je Nutzer</h3>
+                  <div class="admin-table-scroll" tabindex="0" role="region" aria-label="Fortschritte je Nutzer">
+                    <table class="admin-table">
+                      <thead><tr><th scope="col">Username</th><th scope="col">Richtig / falsch</th><th scope="col">Erfolgsquote</th>
+                        <th scope="col">Fehlerfrei / fertig</th><th scope="col">Notizen</th></tr></thead>
+                      <tbody>
+                        @for (entry of adminUsers(); track entry.profile.user_id) {
+                          <tr>
+                            <th scope="row"><button type="button" class="quiet user-link" (click)="setAdminFilter(entry.profile.user_id)">
+                              <span class="author-name"><span class="author-dot" [style.background-color]="profileColor(entry.profile.color_slot)" aria-hidden="true"></span>{{ entry.profile.display_name }}</span>
+                            </button></th>
+                            <td>{{ numberFormat.format(entry.progress.correct) }} / {{ numberFormat.format(entry.progress.wrong) }}</td>
+                            <td>{{ entry.progress.accuracy === null ? '–' : entry.progress.accuracy + ' %' }}</td>
+                            <td>{{ numberFormat.format(entry.progress.perfect) }} / {{ numberFormat.format(entry.progress.completed) }}</td>
+                            <td>{{ numberFormat.format(entry.notes) }}</td>
+                          </tr>
+                        }
+                      </tbody>
+                    </table>
+                  </div>
+                }
+                <section class="dash-notes" aria-labelledby="dash-notes-title">
+                  <div class="panel-head">
+                    <h3 class="dash-subtitle" id="dash-notes-title">{{ view === 'admin' ? 'Übungsnotizen' : 'Meine Übungsnotizen' }}</h3>
+                    <span class="badge">{{ numberFormat.format(noteRuns().length) }}</span>
+                  </div>
+                  @if (view === 'mine' && auth.access() && notes().notes.length) {
+                    <div class="sharing-bar">
+                      <p class="note-meta">{{ notes().notes.length }} frühere Notiz(en) in diesem Browser.</p>
+                      <button type="button" class="quiet outline" [disabled]="authBusy() || boardBusy()"
+                        (click)="importLocalNotes()">Ins Konto übernehmen</button>
+                    </div>
+                  }
+                  <ng-container [ngTemplateOutlet]="groupedNotesList"></ng-container>
+                </section>
+              }
+              @if (sharedActionError()) { <p class="notice" role="alert">{{ sharedActionError() }}</p> }
+              @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
+            }
+          }
+          @if (!account && notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
+        </section>
+        @if (auth.ready() && !account && notes().notes.length) {
+          <section class="card guest-local-notes" aria-labelledby="guest-local-notes-title">
+            <h3 id="guest-local-notes-title" class="dash-subtitle">Notizen aus diesem Browser</h3>
+            <ng-container [ngTemplateOutlet]="groupedNotesList"></ng-container>
+          </section>
+        }
+        <ng-template #dashboardBack>
+          <button type="button" class="quiet" (click)="closeNotesPanel()">Zur Auswahl</button>
+        </ng-template>
+        <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: dashboardBack }"></ng-container>
+      </div>
+    } @else if (noteGate() && auth.configured && auth.ready() && !account) {
+      <div class="auth-view">
+        <app-auth-dialog #noteLogin [inTraining]="true" (closed)="cancelNoteAccess()" />
+        <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: noteLogin }"></ng-container>
+      </div>
+    } @else if (noteGate()) {
+      <section class="card" aria-labelledby="note-auth-title">
+        <div class="panel-head">
+          <h2 #gateHeading id="note-auth-title" tabindex="-1">Notiz zum Verlauf</h2>
+        </div>
+        @if (!auth.configured) {
+          <p class="notice" role="alert">Die Anmeldung für Notizen ist nicht eingerichtet. Die Übung kannst du ohne Anmeldung fortsetzen.</p>
+        } @else if (!auth.ready()) {
+          <p class="context" role="status">Anmeldung wird geprüft …</p>
+        } @else if (account) {
+          @if (noteGateStatus() === 'checking') {
+            <p class="context" role="status">Konto wird geprüft …</p>
+          } @else {
+            @if (noteGateStatus() === 'unapproved' && auth.trainingBlocked()) {
+              <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen ist für dein Konto gesperrt. Die Übung kannst du fortsetzen.</p>
+            } @else if (noteGateStatus() === 'unapproved') {
+              <p class="notice" role="status">Deinem Konto fehlt das Trainerprofil. Lade es erneut oder bitte den Betreiber, die Einrichtung zu prüfen.</p>
+            } @else {
+              <p class="notice" role="alert">Die Freigabe konnte nicht geprüft werden. Bitte versuch es erneut.</p>
+            }
+            <div class="note-actions">
+              <button type="button" class="quiet" [disabled]="authBusy()" (click)="signOut()">Abmelden</button>
+              <button type="button" class="primary" [disabled]="authBusy()" (click)="retryNoteAccess()">Konto erneut prüfen</button>
+            </div>
+          }
+        }
+      </section>
+      <ng-template #gateBack>
+        <button type="button" class="quiet" [disabled]="authBusy()" (click)="cancelNoteAccess()">Zur Übung</button>
+      </ng-template>
+      <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: gateBack }"></ng-container>
+    } @else if (theoryOpen()) {
+      <app-theory-view />
+      <div class="secondary"><div class="secondary-start">
+        <button type="button" class="quiet" (click)="goHome()">← Zur Startseite</button>
+      </div></div>
+    } @else if (current) {
+      <section class="card" aria-labelledby="turn-title">
+        <h2 id="turn-title">{{ current.kind === 'pilot' && !revealed() ? 'Dein Funkspruch' : current.title }}</h2>
+
+        @if (current.kind === 'done') {
+          <section class="run-summary" aria-labelledby="run-summary-title">
+            <h3 id="run-summary-title">Auswertung dieses Durchlaufs</h3>
+            <dl class="run-summary-grid">
+              <div class="run-score run-score-correct">
+                <dt>Richtig</dt>
+                <dd>{{ result().correct }}</dd>
+              </div>
+              <div class="run-score run-score-wrong">
+                <dt>Falsch</dt>
+                <dd>{{ result().wrong }}</dd>
+              </div>
+            </dl>
+          </section>
+          @if (!account && auth.configured) {
+            <div class="run-signin">
+              <p class="context">Melde dich an oder registriere dich, um deinen Lernfortschritt zu sehen und künftige Durchläufe zu speichern.</p>
+              <button type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
+                (click)="openHeaderPanel()">Login / Registrieren</button>
+            </div>
+          }
+          @if (cloud.progressWriteError()) {
+            <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
+          }
+        } @else {
+          @if (current.playback; as playback) {
+            <div class="radio" aria-live="polite">
+              <p class="eyebrow">{{ playback.station }}</p>
+              <p class="message">{{ playback.message }}</p>
+            </div>
+          }
+
+          @if (current.kind === 'pilot') {
+            @if (revealed()) {
+              <div class="solution" aria-live="polite">
+                <p class="eyebrow">Musterlösung</p>
+                <p class="message">{{ current.model }}</p>
+              </div>
+              <div class="actions actions-pair" role="group" aria-label="Eigene Antwort bewerten">
+                <button #nextAction type="button" class="good" (click)="rate(true)">Richtig</button>
+                <button type="button" class="wrong" (click)="rate(false)">Falsch</button>
+              </div>
+            } @else {
+              <div class="actions">
+                <button #nextAction type="button" class="primary" (click)="show()">Zeigen</button>
+              </div>
+            }
+          } @else {
+            <div class="actions">
+              <button #nextAction type="button" class="primary" (click)="continueListening()">Weiter</button>
+            </div>
+          }
+        }
+      </section>
+
+      <div class="secondary">
+        <div class="secondary-start">
+          @if (current.kind === 'done') {
+            <button #nextAction type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Zur Auswahl</button>
+          } @else {
+            <button type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Beenden</button>
+            @if (audio() && current.playback) {
+              <button type="button" class="quiet" (click)="replay()">Funkspruch wiederholen</button>
+            }
+          }
+        </div>
+        <div class="secondary-note">
+          <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
+          <button #noteButton type="button" class="quiet" [attr.aria-expanded]="noteFocus() !== null"
+            [attr.aria-controls]="noteFocus() ? 'note-form' : null" [disabled]="noteBusy()" (click)="openNote()">Notiz zum Verlauf</button>
+        </div>
+      </div>
+      @if (noteFocus(); as focus) {
+        <form class="note-form" id="note-form" (submit)="saveNote($event)">
+          <label for="note-text">Was soll verbessert werden?</label>
+          <p class="note-meta" id="note-context">
+            @if (focus.step; as step) { Schritt {{ step }} · {{ focus.title }} }
+            @else { Zum gesamten Funkverlauf }
+          </p>
+          <textarea #noteInput id="note-text" rows="3" [attr.maxlength]="noteLimit" [value]="noteDraft()"
+            aria-describedby="note-context" [readOnly]="noteBusy()" (input)="noteDraft.set(noteInput.value)"></textarea>
+          <div class="note-actions">
+            <button type="button" class="quiet" [disabled]="noteBusy()" (click)="closeNote()">Abbrechen</button>
+            <button type="submit" class="primary" [disabled]="!noteDraft().trim() || noteBusy() || !auth.ready()">
+              {{ noteBusy() ? 'Wird gespeichert …' : 'Speichern' }}
             </button>
           </div>
         </form>
-        }
-      </section>
-      @if (auth.ready() && !account) {
-      <app-auth-dialog #confirmLogin [loginAction]="signInForEmailConfirmation" (closed)="cancelEmailConfirmation()" />
-      <ng-container [ngTemplateOutlet]="authFooter"
-        [ngTemplateOutletContext]="{ $implicit: confirmLogin }"></ng-container>
-      } @else {
-      <ng-template #emailConfirmBack>
-        <button type="button" class="quiet" [disabled]="emailConfirmationBusy() || authBusy()"
-          (click)="cancelEmailConfirmation()">Abbrechen</button>
-        @if (account && !emailConfirmationBusy()) {
-        <button type="button" class="quiet" [disabled]="authBusy()" (click)="signOut()">Konto wechseln</button>
-        }
-      </ng-template>
-      <ng-container [ngTemplateOutlet]="viewFooter"
-        [ngTemplateOutletContext]="{ back: emailConfirmBack }"></ng-container>
       }
-    </div>
-    } @else if (headerPanel() === 'auth' && !account) {
-    <div class="auth-view">
-      <app-auth-dialog #loginDialog (closed)="closeHeaderPanel()" />
-      <ng-container [ngTemplateOutlet]="authFooter"
-        [ngTemplateOutletContext]="{ $implicit: loginDialog }"></ng-container>
-    </div>
-    } @else if (headerPanel() === 'account' && account) {
-    <app-account-dialog (saved)="cloud.profileUpdated()" />
-    <ng-template #accountBack>
-      <button type="button" class="quiet" [disabled]="authBusy()" (click)="closeHeaderPanel()">Zurück</button>
-    </ng-template>
-    <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: accountBack }"></ng-container>
-    } @else if (panel(); as view) {
-    <div [class.auth-view]="auth.ready() && !account && !notes().notes.length">
-      <nav class="dashboard-nav" aria-label="Trainer-Bereiche">
-        <button type="button" class="quiet outline" [attr.aria-current]="view === 'mine' ? 'page' : null"
-          (click)="openNotesPanel('mine')">Fortschritt</button>
-        @if (isAdmin()) {
-        <button type="button" class="quiet outline" [attr.aria-current]="view === 'admin' ? 'page' : null"
-          (click)="openNotesPanel('admin')">Admin</button>
-        }
-      </nav>
-      <section class="card dashboard-card" [class.progress-signin-card]="auth.ready() && !account"
-        aria-labelledby="dashboard-title">
-        <div class="panel-head dashboard-head">
-          <div>
-            <h2 #notesHeading id="dashboard-title" tabindex="-1">{{ view === 'admin' && isAdmin() ? 'Admin' :
-              'Fortschritt' }}</h2>
-          </div>
-          @if (account && (view === 'mine' || isAdmin())) {
-          <button type="button" class="quiet outline" [disabled]="cloud.loading()"
-            (click)="refreshDashboard()">Aktualisieren</button>
-          }
-        </div>
-        @if (!auth.ready()) {
-        <p class="context" role="status">Anmeldung wird geprüft …</p>
-        } @else if (!account) {
-        <p class="context">Mit einem Konto sind Lernstand und Notizen auf allen Geräten verfügbar.</p>
-        @if (auth.configured) {
-        <div class="actions progress-login-actions"><button type="button" class="primary"
-            (click)="openHeaderPanel()">Login / Registrieren</button></div>
-        } @else {
-        <p class="notice" role="status">Supabase ist für diese Installation nicht eingerichtet.</p>
-        }
-        } @else if (view === 'admin' && !isAdmin()) {
-        <p class="notice" role="status">Du hast keinen Zugriff auf den Admin-Bereich.</p>
-        } @else if (auth.trainingBlocked()) {
-        <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen und Fortschritt ist für dein Konto
-          gesperrt. An- und Abflüge kannst du weiterhin üben.</p>
-        } @else {
-        @if (cloud.progressWriteError()) {
-        <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
-        } @else if (cloud.progressPending()) {
-        <p class="context note-meta" role="status">Neue Bewertungen werden synchronisiert …</p>
-        }
-        @if (cloud.boardError()) { <p class="notice" role="alert">{{ cloud.boardError() }}</p> }
-        @if (cloud.loading()) { <p class="context" role="status">Fortschritt und Notizen werden geladen …</p> }
-        @if (view === 'admin') {
-        <div class="admin-view-switch" role="group" aria-label="Admin-Ansicht">
-          <button type="button" [attr.aria-pressed]="adminView() === 'progress'"
-            (click)="setAdminView('progress')">Fortschritte</button>
-          <button type="button" [attr.aria-pressed]="adminView() === 'users'"
-            (click)="setAdminView('users')">Usermanagement</button>
-        </div>
-        }
-        @if (view === 'admin' && adminView() === 'users') {
-        @if (cloud.loadedAt() !== null) {
-        <app-admin-user-management [profiles]="profiles()" [refreshRevision]="adminRefreshRevision()" />
-        }
-        } @else {
-        @if (metrics(); as report) {
-        @if (view === 'admin') {
-        <div class="admin-filter">
-          <label for="admin-profile">Nutzer filtern</label>
-          <select #userFilter id="admin-profile" [value]="adminFilter()" (change)="setAdminFilter(userFilter.value)">
-            <option value="">Alle Nutzer</option>
-            @for (person of profiles(); track person.user_id) {
-            <option [value]="person.user_id" [selected]="adminFilter() === person.user_id">{{ person.display_name }} ·
-              {{ person.color_slot }}{{ person.training_enabled ? '' : ' · Gesperrt' }}</option>
-            }
-          </select>
-        </div>
-        @if (!adminFilter()) {
-        <p class="context note-meta">{{ numberFormat.format(report.activeUsers) }} von {{
-          numberFormat.format(profiles().length) }} Konten in den letzten 7 Tagen aktiv.</p>
-        }
-        }
-        <app-progress-summary [metrics]="report" [personal]="view === 'mine' || !!adminFilter()"></app-progress-summary>
-        @if (view === 'admin' && !adminFilter() && adminUsers().length) {
-        <h3 class="dash-subtitle">Fortschritte je Nutzer</h3>
-        <div class="admin-table-scroll" tabindex="0" role="region" aria-label="Fortschritte je Nutzer">
-          <table class="admin-table">
-            <thead>
-              <tr>
-                <th scope="col">Username</th>
-                <th scope="col">Richtig / falsch</th>
-                <th scope="col">Erfolgsquote</th>
-                <th scope="col">Fehlerfrei / fertig</th>
-                <th scope="col">Notizen</th>
-              </tr>
-            </thead>
-            <tbody>
-              @for (entry of adminUsers(); track entry.profile.user_id) {
-              <tr>
-                <th scope="row"><button type="button" class="quiet user-link"
-                    (click)="setAdminFilter(entry.profile.user_id)">
-                    <span class="author-name"><span class="author-dot"
-                        [style.background-color]="profileColor(entry.profile.color_slot)" aria-hidden="true"></span>{{
-                      entry.profile.display_name }}</span>
-                  </button></th>
-                <td>{{ numberFormat.format(entry.progress.correct) }} / {{ numberFormat.format(entry.progress.wrong) }}
-                </td>
-                <td>{{ entry.progress.accuracy === null ? '–' : entry.progress.accuracy + ' %' }}</td>
-                <td>{{ numberFormat.format(entry.progress.perfect) }} / {{ numberFormat.format(entry.progress.completed)
-                  }}</td>
-                <td>{{ numberFormat.format(entry.notes) }}</td>
-              </tr>
-              }
-            </tbody>
-          </table>
-        </div>
-        }
-        <section class="dash-notes" aria-labelledby="dash-notes-title">
-          <div class="panel-head">
-            <h3 class="dash-subtitle" id="dash-notes-title">{{ view === 'admin' ? 'Übungsnotizen' : 'Meine
-              Übungsnotizen' }}</h3>
-            <span class="badge">{{ numberFormat.format(filteredNotes().length) }}</span>
-          </div>
-          @if (view === 'mine' && auth.access() && notes().notes.length) {
-          <div class="sharing-bar">
-            <p class="note-meta">{{ notes().notes.length }} frühere Notiz(en) in diesem Browser.</p>
-            <button type="button" class="quiet outline" [disabled]="authBusy() || boardBusy()"
-              (click)="importLocalNotes()">Ins Konto übernehmen</button>
-          </div>
-          }
-          <ng-container [ngTemplateOutlet]="notesList"></ng-container>
-        </section>
-        }
-        @if (sharedActionError()) { <p class="notice" role="alert">{{ sharedActionError() }}</p> }
-        @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
-        }
-        }
-        @if (!account && notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
-      </section>
-      @if (auth.ready() && !account && notes().notes.length) {
-      <section class="card guest-local-notes" aria-labelledby="guest-local-notes-title">
-        <h3 id="guest-local-notes-title" class="dash-subtitle">Notizen aus diesem Browser</h3>
-        <ng-container [ngTemplateOutlet]="notesList"></ng-container>
-      </section>
-      }
-      <ng-template #dashboardBack>
-        <button type="button" class="quiet" (click)="closeNotesPanel()">Zur Auswahl</button>
-      </ng-template>
-      <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: dashboardBack }"></ng-container>
-    </div>
-    } @else if (noteGate() && auth.configured && auth.ready() && !account) {
-    <div class="auth-view">
-      <app-auth-dialog #noteLogin [inTraining]="true" (closed)="cancelNoteAccess()" />
-      <ng-container [ngTemplateOutlet]="authFooter" [ngTemplateOutletContext]="{ $implicit: noteLogin }"></ng-container>
-    </div>
-    } @else if (noteGate()) {
-    <section class="card" aria-labelledby="note-auth-title">
-      <div class="panel-head">
-        <h2 #gateHeading id="note-auth-title" tabindex="-1">Notiz zum Verlauf</h2>
-      </div>
-      @if (!auth.configured) {
-      <p class="notice" role="alert">Die Anmeldung für Notizen ist nicht eingerichtet. Die Übung kannst du ohne
-        Anmeldung fortsetzen.</p>
-      } @else if (!auth.ready()) {
-      <p class="context" role="status">Anmeldung wird geprüft …</p>
-      } @else if (account) {
-      @if (noteGateStatus() === 'checking') {
-      <p class="context" role="status">Konto wird geprüft …</p>
-      } @else {
-      @if (noteGateStatus() === 'unapproved' && auth.trainingBlocked()) {
-      <p class="notice" role="status">Der Zugriff auf gespeicherte Notizen ist für dein Konto gesperrt. Die Übung kannst
-        du fortsetzen.</p>
-      } @else if (noteGateStatus() === 'unapproved') {
-      <p class="notice" role="status">Deinem Konto fehlt das Trainerprofil. Lade es erneut oder bitte den Betreiber, die
-        Einrichtung zu prüfen.</p>
-      } @else {
-      <p class="notice" role="alert">Die Freigabe konnte nicht geprüft werden. Bitte versuch es erneut.</p>
-      }
-      <div class="note-actions">
-        <button type="button" class="quiet" [disabled]="authBusy()" (click)="signOut()">Abmelden</button>
-        <button type="button" class="primary" [disabled]="authBusy()" (click)="retryNoteAccess()">Konto erneut
-          prüfen</button>
-      </div>
-      }
-      }
-    </section>
-    <ng-template #gateBack>
-      <button type="button" class="quiet" [disabled]="authBusy()" (click)="cancelNoteAccess()">Zur Übung</button>
-    </ng-template>
-    <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: gateBack }"></ng-container>
-    } @else if (current) {
-    <section class="card" aria-labelledby="turn-title">
-      <h2 id="turn-title">{{ current.title }}</h2>
-
-      @if (current.kind === 'done') {
-      <section class="run-summary" aria-labelledby="run-summary-title">
-        <h3 id="run-summary-title">Auswertung dieses Durchlaufs</h3>
-        <dl class="run-summary-grid">
-          <div class="run-score run-score-correct">
-            <dt>Richtig</dt>
-            <dd>{{ result().correct }}</dd>
-          </div>
-          <div class="run-score run-score-wrong">
-            <dt>Falsch</dt>
-            <dd>{{ result().wrong }}</dd>
-          </div>
-        </dl>
-      </section>
-      @if (!account && auth.configured) {
-      <div class="run-signin">
-        <p class="context">Melde dich an oder registriere dich, um deinen Lernfortschritt zu sehen und künftige
-          Durchläufe zu speichern.</p>
-        <button type="button" class="quiet outline" [disabled]="authBusy() || !auth.ready()"
-          (click)="openHeaderPanel()">Login / Registrieren</button>
-      </div>
-      }
-      @if (cloud.progressWriteError()) {
-      <p class="notice" role="status">{{ cloud.progressWriteError() }}</p>
-      }
-      } @else {
-      @if (current.playback; as playback) {
-      <div class="radio" aria-live="polite">
-        <p class="eyebrow">{{ playback.station }}</p>
-        <p class="message">{{ playback.message }}</p>
-      </div>
-      }
-      @if (current.context) {
-      <p class="context">{{ current.context }}</p>
-      }
-
-      @if (current.kind === 'pilot') {
-      @if (revealed()) {
-      <div class="solution" aria-live="polite">
-        <p class="eyebrow">Musterlösung</p>
-        <p class="message">{{ current.model }}</p>
-      </div>
-      <div class="actions actions-pair" role="group" aria-label="Eigene Antwort bewerten">
-        <button #nextAction type="button" class="good" (click)="rate(true)">Richtig</button>
-        <button type="button" class="wrong" (click)="rate(false)">Falsch</button>
-      </div>
-      } @else {
-      <p class="instruction">Sprich deine Antwort laut aus.</p>
-      <div class="actions">
-        <button #nextAction type="button" class="primary" (click)="show()">Zeigen</button>
-      </div>
-      }
-      } @else {
-      <div class="actions">
-        <button #nextAction type="button" class="primary" (click)="continueListening()">Weiter</button>
-      </div>
-      }
-      }
-    </section>
-
-    <div class="secondary">
-      <div class="secondary-start">
-        @if (current.kind === 'done') {
-        <button #nextAction type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Zur Auswahl</button>
-        } @else {
-        <button type="button" class="quiet" [disabled]="homeBusy()" (click)="goHome()">Beenden</button>
-        @if (audio() && current.playback) {
-        <button type="button" class="quiet" (click)="replay()">Funkspruch wiederholen</button>
-        }
-        }
-      </div>
-      <div class="secondary-note">
-        <ng-container [ngTemplateOutlet]="audioToggle"></ng-container>
-        <button #noteButton type="button" class="quiet" [attr.aria-expanded]="noteFocus() !== null"
-          [attr.aria-controls]="noteFocus() ? 'note-form' : null" [disabled]="noteBusy()" (click)="openNote()">Notiz zum
-          Verlauf</button>
-      </div>
-    </div>
-    @if (noteFocus(); as focus) {
-    <form class="note-form" id="note-form" (submit)="saveNote($event)">
-      <label for="note-text">Was soll verbessert werden?</label>
-      <p class="note-meta" id="note-context">
-        @if (focus.step; as step) { Schritt {{ step }} · {{ focus.title }} }
-        @else { Zum gesamten Funkverlauf }
-      </p>
-      <textarea #noteInput id="note-text" rows="3" [attr.maxlength]="noteLimit" [value]="noteDraft()"
-        aria-describedby="note-context" [readOnly]="noteBusy()" (input)="noteDraft.set(noteInput.value)"></textarea>
-      <div class="note-actions">
-        <button type="button" class="quiet" [disabled]="noteBusy()" (click)="closeNote()">Abbrechen</button>
-        <button type="submit" class="primary" [disabled]="!noteDraft().trim() || noteBusy() || !auth.ready()">
-          {{ noteBusy() ? 'Wird gespeichert …' : 'Speichern' }}
-        </button>
-      </div>
-    </form>
-    }
-    @if (notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
-    @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
+      @if (notesError()) { <p class="notice" role="alert">{{ notesError() }}</p> }
+      @if (cloud.historyError()) { <p class="notice" role="alert">{{ cloud.historyError() }}</p> }
     } @else {
-    <section class="card" aria-labelledby="start-title">
-      <h2 id="start-title">Was möchtest du üben?</h2>
-      <p class="context">Sprich laut, decke die Musterlösung auf und bewerte dich selbst.</p>
-      @if (problem()) {
-      <p class="notice" role="alert">{{ problem() }}</p>
-      }
-      <div class="actions start-actions" [class.start-owner]="isAdmin()" role="group"
-        aria-label="Training und Fortschritt">
-        <button #nextAction type="button" class="primary" (click)="begin('arrival')">Anflug</button>
-        <button type="button" class="primary" (click)="begin('departure')">Abflug</button>
-        <button #notesButton type="button" class="quiet outline" (click)="openNotesPanel('mine')">Fortschritt</button>
-        @if (isAdmin()) {
-        <button type="button" class="quiet outline" (click)="openNotesPanel('admin')">Admin</button>
+      <section class="card" aria-labelledby="start-title">
+        <h2 id="start-title">Was möchtest du üben?</h2>
+        <p class="context">Sprich laut, decke die Musterlösung auf und bewerte dich selbst.</p>
+        @if (problem()) {
+          <p class="notice" role="alert">{{ problem() }}</p>
         }
-      </div>
-    </section>
-    <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: null }"></ng-container>
+        <div class="actions start-actions" [class.start-owner]="isAdmin()" role="group" aria-label="Training und Fortschritt">
+          <button #nextAction type="button" class="primary" (click)="begin('arrival')">Anflug</button>
+          <button type="button" class="primary" (click)="begin('departure')">Abflug</button>
+          <button type="button" class="primary" (click)="openTheory()">Theorie</button>
+          <button #notesButton type="button" class="quiet outline" (click)="openNotesPanel('mine')">Fortschritt</button>
+          @if (isAdmin()) {
+            <button type="button" class="quiet outline" (click)="openNotesPanel('admin')">Admin</button>
+          }
+        </div>
+      </section>
+      <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: null }"></ng-container>
     }
   </main>
 </div>

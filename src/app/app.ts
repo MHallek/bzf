@@ -1,5 +1,14 @@
 import {
-  afterNextRender, ChangeDetectionStrategy, Component, computed, effect, inject, Injector, signal, untracked, viewChild,
+  afterNextRender,
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  Injector,
+  signal,
+  untracked,
+  viewChild,
 } from '@angular/core';
 import type { ElementRef, OnDestroy } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -20,10 +29,18 @@ import type { DashboardScope } from './notes/shared-notes';
 import { progressMetrics } from './progress/progress-metrics';
 import type { PracticeEvent } from './progress/progress-metrics';
 import { ProgressSummary } from './progress/progress-summary';
+import { TheoryView } from './theory/theory-view';
 
 type Playback = { message: string; station: string };
-type ActiveTurn = { state: SimState; title: string; context: string; playback?: Playback; command: string };
-type Turn = (ActiveTurn & ({ kind: 'pilot'; model: string } | { kind: 'listen' }))
+type ActiveTurn = {
+  state: SimState;
+  title: string;
+  context: string;
+  playback?: Playback;
+  command: string;
+};
+type Turn =
+  | (ActiveTurn & ({ kind: 'pilot'; model: string } | { kind: 'listen' }))
   | { kind: 'done'; title: string };
 type NoteFocus = { step: number | null; title: string };
 
@@ -43,13 +60,14 @@ function takeOwnerEmailConfirmation(): string | null {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [NgTemplateOutlet, ProgressSummary, AuthDialog, AccountDialog, AdminUserManagement],
+  imports: [NgTemplateOutlet, ProgressSummary, AuthDialog, AccountDialog, AdminUserManagement, TheoryView],
   templateUrl: './app.html',
   styleUrls: ['./app.scss', './progress/progress-dashboard.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class App implements OnDestroy {
   readonly turn = signal<Turn | null>(null);
+  readonly theoryOpen = signal(false);
   readonly audio = signal(false);
   readonly revealed = signal(false);
   readonly result = signal({ correct: 0, wrong: 0 });
@@ -78,21 +96,62 @@ export class App implements OnDestroy {
   readonly authBusy = computed(() => this.auth.busy() || this.logoutBusy());
   readonly logoutError = signal('');
   readonly isAdmin = computed(() => isAdminRole(this.auth.access()));
-  readonly shownNotes = computed(() => this.auth.account() ? this.cloud.board() : this.notes());
+  readonly shownNotes = computed(() => (this.auth.account() ? this.cloud.board() : this.notes()));
   readonly filteredNotes = computed(() => {
     const all = this.shownNotes().notes;
     const uid = this.panel() === 'admin' ? this.adminFilter() : '';
-    return uid ? all.filter(note => this.cloud.authorId(note.id) === uid) : all;
+    return uid ? all.filter((note) => this.cloud.authorId(note.id) === uid) : all;
   });
-  readonly profiles = computed(() => [...this.cloud.profiles()].sort((a, b) =>
-    a.display_name.localeCompare(b.display_name, 'de') || a.color_slot - b.color_slot));
-  private readonly profileMap = computed(() => new Map(this.profiles().map(profile => [profile.user_id, profile])));
+  readonly noteRuns = computed(() => {
+    type Note = NotesData['notes'][number];
+    const groups = new Map<string, Note[]>();
+    const histories = new Map(this.shownNotes().runs.map((run) => [run.id, run] as const));
+    const byRecent = (a: Note, b: Note) =>
+      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    for (const note of [...this.filteredNotes()].sort(byRecent)) {
+      const key = note.runId ? `run:${note.runId}` : `note:${note.id}`;
+      const group = groups.get(key);
+      if (group) group.push(note);
+      else groups.set(key, [note]);
+    }
+    return Array.from(groups, ([key, notes]) => {
+      const lastNoteAt = notes[0].createdAt;
+      const history = histories.get(notes[0].runId);
+      const notesByStep = new Map<number, Note[]>();
+      const unassignedNotes: Note[] = [];
+      for (const note of [...notes].reverse()) {
+        const step = note.step;
+        if (
+          !history ||
+          typeof step !== 'number' ||
+          !Number.isInteger(step) ||
+          step < 1 ||
+          step > history.steps.length
+        ) {
+          unassignedNotes.push(note);
+          continue;
+        }
+        const entries = notesByStep.get(step);
+        if (entries) entries.push(note);
+        else notesByStep.set(step, [note]);
+      }
+      return { key, lastNoteAt, history, notes, notesByStep, unassignedNotes };
+    });
+  });
+  readonly profiles = computed(() =>
+    [...this.cloud.profiles()].sort(
+      (a, b) => a.display_name.localeCompare(b.display_name, 'de') || a.color_slot - b.color_slot,
+    ),
+  );
+  private readonly profileMap = computed(
+    () => new Map(this.profiles().map((profile) => [profile.user_id, profile])),
+  );
   readonly metrics = computed(() => {
     const t = this.cloud.loadedAt();
     if (t === null) return null;
     const uid = this.panel() === 'admin' ? this.adminFilter() : '';
     const all = this.cloud.events();
-    return progressMetrics(uid ? all.filter(event => event.user_id === uid) : all, t);
+    return progressMetrics(uid ? all.filter((event) => event.user_id === uid) : all, t);
   });
   readonly adminUsers = computed(() => {
     const at = this.cloud.loadedAt();
@@ -108,9 +167,10 @@ export class App implements OnDestroy {
       const id = this.cloud.authorId(note.id);
       if (id) notes.set(id, (notes.get(id) ?? 0) + 1);
     }
-    return this.profiles().map(profile => ({
-      profile, notes: notes.get(profile.user_id) ?? 0,
-      progress: progressMetrics(byUser.get(profile.user_id) ?? [], at)
+    return this.profiles().map((profile) => ({
+      profile,
+      notes: notes.get(profile.user_id) ?? 0,
+      progress: progressMetrics(byUser.get(profile.user_id) ?? [], at),
     }));
   });
   readonly numberFormat = new Intl.NumberFormat('de-DE');
@@ -127,7 +187,11 @@ export class App implements OnDestroy {
   private run: RunHistory | null = null;
   private readonly practiceCounts = new Map<string, number>();
   private idCounter = 0;
-  private readonly dateFormat = new Intl.DateTimeFormat('de-DE', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Europe/Berlin' });
+  private readonly dateFormat = new Intl.DateTimeFormat('de-DE', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+    timeZone: 'Europe/Berlin',
+  });
 
   private readonly injector = inject(Injector);
   private readonly nextAction = viewChild<ElementRef<HTMLButtonElement>>('nextAction');
@@ -143,10 +207,19 @@ export class App implements OnDestroy {
 
   constructor() {
     this.loadNotes();
-    effect(() => this.presence.showAdmin(this.panel() === 'admin' && !this.headerPanel() && this.adminView() === 'users'));
+    effect(() =>
+      this.presence.showAdmin(
+        this.panel() === 'admin' && !this.headerPanel() && this.adminView() === 'users',
+      ),
+    );
     effect(() => {
       const filter = this.adminFilter();
-      if (this.panel() === 'admin' && filter && this.cloud.loadedAt() !== null && !this.profileMap().has(filter)) {
+      if (
+        this.panel() === 'admin' &&
+        filter &&
+        this.cloud.loadedAt() !== null &&
+        !this.profileMap().has(filter)
+      ) {
         this.adminFilter.set('');
       }
     });
@@ -166,19 +239,22 @@ export class App implements OnDestroy {
         previousAccount = id;
       });
     });
-    effect(onCleanup => {
+    effect((onCleanup) => {
       const focus = this.noteGate();
       if (!focus || !this.auth.ready()) return;
       const account = this.auth.account();
       this.accessRetry();
       if (!account) return;
       let active = true;
-      onCleanup(() => { active = false; });
-      const isCurrent = () => active && this.noteGate() === focus && this.auth.account()?.id === account.id;
+      onCleanup(() => {
+        active = false;
+      });
+      const isCurrent = () =>
+        active && this.noteGate() === focus && this.auth.account()?.id === account.id;
       this.noteGateStatus.set('checking');
       void untracked(async () => {
         try {
-          const access = this.auth.access() ?? await this.auth.loadAccess(account.id);
+          const access = this.auth.access() ?? (await this.auth.loadAccess(account.id));
           if (!isCurrent()) return;
           if (access) this.showComposer(focus);
           else this.noteGateStatus.set('unapproved');
@@ -224,13 +300,23 @@ export class App implements OnDestroy {
     const client = this.auth.client;
     const token = this.emailConfirmation();
     const uid = this.auth.account()?.id;
-    if (!client || !token || !uid || this.auth.recovering()
-      || this.emailConfirmationBusy() || this.authBusy()) return;
+    if (
+      !client ||
+      !token ||
+      !uid ||
+      this.auth.recovering() ||
+      this.emailConfirmationBusy() ||
+      this.authBusy()
+    )
+      return;
     this.emailConfirmationBusy.set(true);
     this.emailConfirmationError.set('');
     try {
       const { data, error } = await client.functions.invoke<{ ok?: boolean }>('bzf-admin-email', {
-        body: password === undefined ? { action: 'confirm', token } : { action: 'confirm', token, password },
+        body:
+          password === undefined
+            ? { action: 'confirm', token }
+            : { action: 'confirm', token, password },
       });
       if (error || data?.ok !== true) throw error ?? new Error('Email change not confirmed');
       this.emailConfirmation.set(null);
@@ -243,7 +329,11 @@ export class App implements OnDestroy {
     } catch (error) {
       let code: unknown;
       if (error instanceof FunctionsHttpError) {
-        try { code = (await error.context.json())?.code; } catch { /* generic fallback below */ }
+        try {
+          code = (await error.context.json())?.code;
+        } catch {
+          /* generic fallback below */
+        }
       }
       if (this.emailConfirmation() !== token || this.auth.account()?.id !== uid) return;
       if (code === 'wrong_password') {
@@ -255,17 +345,36 @@ export class App implements OnDestroy {
       } else if (code === 'session_expired') {
         this.emailConfirmationError.set('Deine Sitzung ist abgelaufen. Melde dich erneut an.');
       } else if (code === 'mfa_required') {
-        this.emailConfirmationError.set('Für dieses Konto muss auch der zweite Anmeldefaktor bestätigt sein.');
-      } else if (code === 'invalid_link' || code === 'email_conflict' || code === 'email_unavailable') {
-        this.emailConfirmationError.set('Der Link gilt für ein anderes Konto, ist nicht mehr gültig oder die Adresse ist nicht mehr verfügbar.');
+        this.emailConfirmationError.set(
+          'Für dieses Konto muss auch der zweite Anmeldefaktor bestätigt sein.',
+        );
+      } else if (
+        code === 'invalid_link' ||
+        code === 'email_conflict' ||
+        code === 'email_unavailable'
+      ) {
+        this.emailConfirmationError.set(
+          'Der Link gilt für ein anderes Konto, ist nicht mehr gültig oder die Adresse ist nicht mehr verfügbar.',
+        );
       } else {
-        this.emailConfirmationError.set('Die Bestätigung konnte nicht abgeschlossen werden. Versuche es erneut oder wende dich an den Owner.');
+        this.emailConfirmationError.set(
+          'Die Bestätigung konnte nicht abgeschlossen werden. Versuche es erneut oder wende dich an den Owner.',
+        );
       }
-    } finally { this.emailConfirmationBusy.set(false); }
+    } finally {
+      this.emailConfirmationBusy.set(false);
+    }
+  }
+
+  openTheory(): void {
+    this.theoryOpen.set(true);
   }
 
   goHome(): void {
-    if (this.emailConfirmation()) { this.cancelEmailConfirmation(); return; }
+    if (this.emailConfirmation()) {
+      this.cancelEmailConfirmation();
+      return;
+    }
     if (this.homeBusy()) return;
     if (this.run?.status === 'running') {
       const dialog = this.leaveDialog()?.nativeElement;
@@ -284,6 +393,7 @@ export class App implements OnDestroy {
   }
 
   private returnToHome(): void {
+    this.theoryOpen.set(false);
     this.stopSpeech();
     this.headerPanel.set(null);
     if (this.panel()) this.closeNotesPanel(false);
@@ -317,14 +427,21 @@ export class App implements OnDestroy {
     const run = this.run;
     if (run && run.steps.length) {
       const steps = [...run.steps];
-      steps[steps.length - 1] = { ...steps[steps.length - 1], rating: correct ? 'correct' : 'wrong' };
+      steps[steps.length - 1] = {
+        ...steps[steps.length - 1],
+        rating: correct ? 'correct' : 'wrong',
+      };
       this.run = { ...run, steps };
       const uid = this.auth.account()?.id;
       if (uid && !this.auth.trainingBlocked()) {
         this.practiceCounts.set(uid, (this.practiceCounts.get(uid) ?? 0) + 1);
         this.cloud.recordProgress({
-          user_id: uid, run_id: run.id, direction: run.direction,
-          event_no: steps.length, outcome: correct ? 'correct' : 'wrong', occurred_at: new Date().toISOString()
+          user_id: uid,
+          run_id: run.id,
+          direction: run.direction,
+          event_no: steps.length,
+          outcome: correct ? 'correct' : 'wrong',
+          occurred_at: new Date().toISOString(),
         });
       }
     }
@@ -349,11 +466,21 @@ export class App implements OnDestroy {
 
   replay(): void {
     const turn = this.turn();
-    if (!turn || turn.kind === 'done' || !turn.playback || !this.audio()
-      || typeof window === 'undefined' || !('speechSynthesis' in window)) return;
+    if (
+      !turn ||
+      turn.kind === 'done' ||
+      !turn.playback ||
+      !this.audio() ||
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window)
+    )
+      return;
     this.stopSpeech();
-    const utterance = new SpeechSynthesisUtterance(spokenRadio(turn.playback.message, 'de'));
-    utterance.lang = 'de-DE';
+    const isAtis = turn.playback.station === STATIONS.ATIS;
+    const utterance = new SpeechSynthesisUtterance(
+      spokenRadio(turn.playback.message, isAtis ? 'en' : 'de'),
+    );
+    utterance.lang = isAtis ? 'en-GB' : 'de-DE';
     utterance.rate = 0.94;
     this.currentUtterance = utterance;
     const release = () => {
@@ -396,7 +523,7 @@ export class App implements OnDestroy {
 
   refreshDashboard(): void {
     if (this.panel() === 'admin' && this.isAdmin() && this.adminView() === 'users') {
-      this.adminRefreshRevision.update(value => value + 1);
+      this.adminRefreshRevision.update((value) => value + 1);
       this.presence.refreshAdmin();
     }
     void this.cloud.refresh();
@@ -411,11 +538,16 @@ export class App implements OnDestroy {
   }
 
   noteAuthor(id: string): { name: string; color: string } | null {
-    if (!this.auth.account() || (this.auth.access() !== 'owner' && !(this.isAdmin() && this.panel() === 'admin'))) return null;
+    if (
+      !this.auth.account() ||
+      (this.auth.access() !== 'owner' && !(this.isAdmin() && this.panel() === 'admin'))
+    )
+      return null;
     const uid = this.cloud.authorId(id);
     if (!uid) return null;
     const profile = this.profileMap().get(uid);
-    return profile ? { name: profile.display_name, color: profileColor(profile.color_slot) }
+    return profile
+      ? { name: profile.display_name, color: profileColor(profile.color_slot) }
       : { name: 'Ehemaliges Konto', color: '#a6b4c9' };
   }
 
@@ -432,7 +564,9 @@ export class App implements OnDestroy {
 
   closeHeaderPanel(): void {
     this.headerPanel.set(null);
-    afterNextRender(() => this.headerButton()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+    afterNextRender(() => this.headerButton()?.nativeElement.focus({ preventScroll: true }), {
+      injector: this.injector,
+    });
   }
 
   async signOut(): Promise<void> {
@@ -446,7 +580,9 @@ export class App implements OnDestroy {
       this.auth.showNotice('Abgemeldet.');
     } catch {
       this.logoutError.set('Abmelden war nicht möglich. Bitte erneut versuchen.');
-    } finally { this.logoutBusy.set(false); }
+    } finally {
+      this.logoutBusy.set(false);
+    }
   }
 
   async importLocalNotes(): Promise<void> {
@@ -457,11 +593,17 @@ export class App implements OnDestroy {
     try {
       const count = await this.cloud.importLocal(this.notes(), account.id);
       if (this.auth.account()?.id === account.id) {
-        this.auth.showNotice(`${count} lokale Notiz(en) abgeglichen. Die lokalen Kopien bleiben erhalten.`);
+        this.auth.showNotice(
+          `${count} lokale Notiz(en) abgeglichen. Die lokalen Kopien bleiben erhalten.`,
+        );
       }
     } catch {
-      this.sharedActionError.set('Nicht alle lokalen Notizen konnten übernommen werden. Du kannst den Vorgang wiederholen.');
-    } finally { this.boardBusy.set(false); }
+      this.sharedActionError.set(
+        'Nicht alle lokalen Notizen konnten übernommen werden. Du kannst den Vorgang wiederholen.',
+      );
+    } finally {
+      this.boardBusy.set(false);
+    }
   }
 
   openNote(): void {
@@ -483,7 +625,9 @@ export class App implements OnDestroy {
     this.focusNoteButton();
   }
 
-  retryNoteAccess(): void { this.accessRetry.update(value => value + 1); }
+  retryNoteAccess(): void {
+    this.accessRetry.update((value) => value + 1);
+  }
 
   private requestNoteAccess(focus: NoteFocus): void {
     this.stopSpeech();
@@ -495,11 +639,14 @@ export class App implements OnDestroy {
   }
 
   private focusGateHeading(): void {
-    afterNextRender(() => {
-      const dialog = this.noteLogin();
-      if (dialog) dialog.focusHeading();
-      else this.gateHeading()?.nativeElement.focus();
-    }, { injector: this.injector });
+    afterNextRender(
+      () => {
+        const dialog = this.noteLogin();
+        if (dialog) dialog.focusHeading();
+        else this.gateHeading()?.nativeElement.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   private showComposer(focus: NoteFocus): void {
@@ -519,14 +666,31 @@ export class App implements OnDestroy {
     const text = this.noteDraft().trim();
     const focus = this.noteFocus();
     const run = this.run;
-    if (!text || text.length > NOTE_LIMIT || !run || !focus || this.noteBusy() || !this.auth.ready()) return;
+    if (
+      !text ||
+      text.length > NOTE_LIMIT ||
+      !run ||
+      !focus ||
+      this.noteBusy() ||
+      !this.auth.ready()
+    )
+      return;
     const account = this.auth.account();
     if (!account) {
       this.requestNoteAccess(focus);
       return;
     }
-    if (!this.pendingNote || this.pendingNote.text !== text || this.pendingNote.owner !== account.id) {
-      this.pendingNote = { id: this.newId(), text, createdAt: new Date().toISOString(), owner: account.id };
+    if (
+      !this.pendingNote ||
+      this.pendingNote.text !== text ||
+      this.pendingNote.owner !== account.id
+    ) {
+      this.pendingNote = {
+        id: this.newId(),
+        text,
+        createdAt: new Date().toISOString(),
+        owner: account.id,
+      };
     }
     const { id, createdAt } = this.pendingNote;
     const note = { id, createdAt, text, runId: run.id, step: focus.step };
@@ -534,15 +698,20 @@ export class App implements OnDestroy {
     this.notesError.set('');
     try {
       let access;
-      try { access = await this.auth.loadAccess(account.id); }
-      catch {
-        this.notesError.set('Die Freigabe konnte nicht geprüft werden. Dein Text bleibt im Feld. Bitte erneut versuchen.');
+      try {
+        access = await this.auth.loadAccess(account.id);
+      } catch {
+        this.notesError.set(
+          'Die Freigabe konnte nicht geprüft werden. Dein Text bleibt im Feld. Bitte erneut versuchen.',
+        );
         return;
       }
       if (!access) {
-        this.notesError.set(this.auth.trainingBlocked()
-          ? 'Der Zugriff auf Notizen ist für dieses Konto gesperrt. Dein Text bleibt im Feld.'
-          : 'Für dieses Konto ist kein Trainerprofil verfügbar. Dein Text bleibt im Feld.');
+        this.notesError.set(
+          this.auth.trainingBlocked()
+            ? 'Der Zugriff auf Notizen ist für dieses Konto gesperrt. Dein Text bleibt im Feld.'
+            : 'Für dieses Konto ist kein Trainerprofil verfügbar. Dein Text bleibt im Feld.',
+        );
         return;
       }
       await this.cloud.save(note, run, account.id);
@@ -553,7 +722,9 @@ export class App implements OnDestroy {
       this.focusNoteButton();
     } catch {
       this.notesError.set('Die Notiz konnte nicht gespeichert werden. Dein Text bleibt im Feld.');
-    } finally { this.noteBusy.set(false); }
+    } finally {
+      this.noteBusy.set(false);
+    }
   }
 
   beginEditNote(id: string, text: string): void {
@@ -572,8 +743,15 @@ export class App implements OnDestroy {
     event.preventDefault();
     const body = this.editDraft().trim();
     const uid = this.auth.account()?.id;
-    if (!uid || this.editingId() !== id || !this.cloud.canDelete(id) || !body || body.length > NOTE_LIMIT
-      || this.boardBusy()) return;
+    if (
+      !uid ||
+      this.editingId() !== id ||
+      !this.cloud.canDelete(id) ||
+      !body ||
+      body.length > NOTE_LIMIT ||
+      this.boardBusy()
+    )
+      return;
     this.boardBusy.set(true);
     this.sharedActionError.set('');
     try {
@@ -583,8 +761,13 @@ export class App implements OnDestroy {
         this.auth.showNotice('Notiz aktualisiert.');
       }
     } catch {
-      if (this.auth.account()?.id === uid) this.sharedActionError.set('Die Änderung wurde nicht gespeichert. Dein Text bleibt im Feld.');
-    } finally { this.boardBusy.set(false); }
+      if (this.auth.account()?.id === uid)
+        this.sharedActionError.set(
+          'Die Änderung wurde nicht gespeichert. Dein Text bleibt im Feld.',
+        );
+    } finally {
+      this.boardBusy.set(false);
+    }
   }
 
   async deleteNote(id: string): Promise<void> {
@@ -597,28 +780,44 @@ export class App implements OnDestroy {
         await this.cloud.remove(id);
         this.auth.showNotice('Notiz gelöscht.');
         this.focusNotesHeading();
-      } catch { this.sharedActionError.set('Die Notiz konnte nicht gelöscht werden.'); }
-      finally { this.boardBusy.set(false); }
+      } catch {
+        this.sharedActionError.set('Die Notiz konnte nicht gelöscht werden.');
+      } finally {
+        this.boardBusy.set(false);
+      }
       return;
     }
-    if (this.changeNotes(data => removeTrainingNote(data, id), 'Die Notiz konnte nicht gelöscht werden.')) {
+    if (
+      this.changeNotes(
+        (data) => removeTrainingNote(data, id),
+        'Die Notiz konnte nicht gelöscht werden.',
+      )
+    ) {
       this.auth.showNotice('Notiz gelöscht.');
       this.focusNotesHeading();
     }
   }
 
-  runFor(id: string): RunHistory | undefined { return this.shownNotes().runs.find(run => run.id === id); }
+  runFor(id: string): RunHistory | undefined {
+    return this.shownNotes().runs.find((run) => run.id === id);
+  }
 
-  formatNoteDate(value: string | number): string { return this.dateFormat.format(new Date(value)); }
+  formatNoteDate(value: string | number): string {
+    return this.dateFormat.format(new Date(value));
+  }
 
-  ngOnDestroy(): void { this.stopSpeech(); }
+  ngOnDestroy(): void {
+    this.stopSpeech();
+  }
 
   private loadNotes(): void {
     try {
       this.notes.set(readNotes(window.localStorage.getItem(NOTES_KEY)));
       this.notesError.set('');
     } catch {
-      this.notesError.set('Die gespeicherten Notizen sind in diesem Browser gerade nicht verfügbar.');
+      this.notesError.set(
+        'Die gespeicherten Notizen sind in diesem Browser gerade nicht verfügbar.',
+      );
     }
   }
 
@@ -651,15 +850,22 @@ export class App implements OnDestroy {
   }
 
   private focusNoteButton(): void {
-    afterNextRender(() => this.noteButton()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+    afterNextRender(() => this.noteButton()?.nativeElement.focus({ preventScroll: true }), {
+      injector: this.injector,
+    });
   }
 
   private focusNotesHeading(): void {
-    afterNextRender(() => this.notesHeading()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+    afterNextRender(() => this.notesHeading()?.nativeElement.focus({ preventScroll: true }), {
+      injector: this.injector,
+    });
   }
 
   private newId(): string {
-    return globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${++this.idCounter}-${Math.random().toString(36).slice(2)}`;
+    return (
+      globalThis.crypto?.randomUUID?.() ??
+      `${Date.now()}-${++this.idCounter}-${Math.random().toString(36).slice(2)}`
+    );
   }
 
   private recordTurn(turn: Turn | null): void {
@@ -667,21 +873,38 @@ export class App implements OnDestroy {
     if (!run) return;
     if (turn && turn.kind !== 'done') {
       this.run = {
-        ...run, steps: [...run.steps, {
-          title: turn.title, context: turn.context,
-          atc: turn.playback?.message ?? '', station: turn.playback?.station ?? '',
-          model: turn.kind === 'pilot' ? turn.model : '', rating: null,
-        }]
+        ...run,
+        steps: [
+          ...run.steps,
+          {
+            title: turn.title,
+            context: turn.context,
+            atc: turn.playback?.message ?? '',
+            station: turn.playback?.station ?? '',
+            model: turn.kind === 'pilot' ? turn.model : '',
+            rating: null,
+          },
+        ],
       };
     } else {
       this.run = { ...run, status: turn ? 'completed' : 'stopped' };
       const uid = this.auth.account()?.id;
       const { correct, wrong } = this.result();
       const rated = correct + wrong;
-      if (turn && uid && !this.auth.trainingBlocked() && rated > 0 && this.practiceCounts.get(uid) === rated) {
+      if (
+        turn &&
+        uid &&
+        !this.auth.trainingBlocked() &&
+        rated > 0 &&
+        this.practiceCounts.get(uid) === rated
+      ) {
         this.cloud.recordProgress({
-          user_id: uid, run_id: run.id, direction: run.direction,
-          event_no: 0, outcome: 'complete', occurred_at: new Date().toISOString()
+          user_id: uid,
+          run_id: run.id,
+          direction: run.direction,
+          event_no: 0,
+          outcome: 'complete',
+          occurred_at: new Date().toISOString(),
         });
       }
     }
@@ -695,7 +918,8 @@ export class App implements OnDestroy {
     const next = this.nextTurn(state);
     this.turn.set(next);
     this.recordTurn(next);
-    if (!next) this.problem.set('Die Simulation konnte nicht fortgesetzt werden. Starte einen neuen Flug.');
+    if (!next)
+      this.problem.set('Die Simulation konnte nicht fortgesetzt werden. Starte einen neuen Flug.');
     this.replay();
     this.focusNextAction();
   }
@@ -707,18 +931,24 @@ export class App implements OnDestroy {
     for (let transitions = 0; transitions < 100; transitions += 1) {
       const frame = frameFor(state);
       if (frame.kind === 'complete') return { kind: 'done', title: frame.title };
-      const playback = frame.atc ? {
-        message: frame.atc,
-        station: STATIONS[frame.atcStation ?? state.station],
-      } : undefined;
+      const playback = frame.atc
+        ? {
+            message: frame.atc,
+            station: STATIONS[frame.atcStation ?? state.station],
+          }
+        : undefined;
 
       if (frame.kind === 'radio') {
         const model = frame.model;
         if (!model) return null;
         return {
-          kind: 'pilot', state, playback, model, command: 'send',
+          kind: 'pilot',
+          state,
+          playback,
+          model,
+          command: 'send',
           title: frame.title,
-          context: this.pilotContext(state, frame),
+          context: this.situationContext(state, frame),
         };
       }
 
@@ -728,17 +958,21 @@ export class App implements OnDestroy {
       } else {
         // Engine choices are ordered by the normal procedure. A rejected choice
         // never runs (e.g. claiming sight without contact or landing unstably).
-        const next = frame.choices?.find(choice => !choice.reject);
+        const next = frame.choices?.find((choice) => !choice.reject);
         if (!next) return null;
         command = next.id;
         if (next.tx) {
           return {
-            kind: 'pilot', state, playback, title: frame.title, command, model: next.tx,
-            context: frame.prompt.replace(/^Aus dem Cockpit: /, ''),
+            kind: 'pilot',
+            state,
+            playback,
+            title: frame.title,
+            command,
+            model: next.tx,
+            context: this.situationContext(state, frame),
           };
         }
-        const alreadyHeardAtis = state.node === 'atis' && state.flight.config.direction === 'arrival';
-        if (playback && !alreadyHeardAtis) {
+        if (playback) {
           return { kind: 'listen', state, playback, title: frame.title, command, context: '' };
         }
       }
@@ -749,37 +983,62 @@ export class App implements OnDestroy {
     return null;
   }
 
-  private pilotContext(state: SimState, frame: Frame): string {
-    const { flight } = state;
-    const profile = flight.profile;
+  private situationContext(state: SimState, frame: Frame): string {
+    // Only show facts the pilot would know. Never display the engine's training prompts by default.
+    const { flight, node, position, runway } = state;
     const altitude = state.altitude || flight.altitude;
-    switch (state.node) {
-      case 'aCall': return 'Du hast die ATIS bereits abgehört und stellst den ersten Funkkontakt zum Turm her.';
-      case 'aRequest': return 'Der Turm hat geantwortet. Jetzt folgt deine feste Anflugmeldung.';
+    switch (node) {
+      case 'aCall':
+      case 'aGroundCall':
+      case 'dCall':
+        return `Funkstelle: ${STATIONS[state.station]}`;
       case 'aOutsidePoint':
       case 'aReportPoint':
       case 'aEchoReport':
       case 'dReportFirst':
-      case 'dReportLast': return `Du erreichst ${state.position.split(' · ')[0]} auf ${altitude} Fuß.`;
-      case 'aIntermediate': return frame.prompt;
-      case 'aFinalAgain': return frame.prompt;
+      case 'dReportLast':
+        return `${position.split(' · ')[0]} · ${altitude} ft`;
+      case 'statusQuery':
+      case 'aGroundRequest':
+      case 'dOffer':
       case 'aPlace':
+      case 'aSightReport':
       case 'dCrossSight':
-      case 'dOffer': return frame.prompt;
-      case 'aFinalReport': return 'Du bist im Endanflug.';
-      case 'aPilotGo': return frame.prompt;
-      case 'aSvfrRequest': return frame.prompt;
-      case 'aGroundCall': return state.position;
-      case 'aGroundRequest': return frame.prompt;
-      case 'dCall': return `Du rufst Köln Bonn ${STATIONS[state.station]} mit ${flight.callsign}.`;
-      case 'dRequest': return `${flight.aircraft} am Vorfeld ${profile.apron} · VFR nach ${profile.place} über ${profile.name}.`;
-      case 'dMonitorFIS': return 'Nach dem Frequenzwechsel nur mithören. Langen Information nicht rufen.';
+      case 'aSvfrRequest':
+      case 'dSvfrAsk':
+      case 'aTraffic':
+      case 'dTraffic':
+        return frame.prompt;
+      case 'aIntermediate':
+      case 'aTurnReport':
+      case 'aFinalReport':
+        return position;
+      case 'aFinalAgain':
+      case 'aLater':
+        return `${position} · keine Landefreigabe`;
+      case 'aPilotGo':
+      case 'aLandDecision':
+        return 'Anflug instabil';
+      case 'aDivert':
+        return 'Außerhalb der Kontrollzone · keine Einflugfreigabe';
+      case 'aVacatedReport':
+      case 'dCrossReport':
+      case 'dRejectReport':
+        return `Außerhalb der Piste ${frame.runwayChecks?.[0] ?? runway}`;
+      case 'dRetaxi':
+        return `Aktueller Standort: ${position}`;
+      case 'dGroundAtHold':
       case 'dCrossCall':
-      case 'dReady': return state.position;
-      case 'dTakeoff': return frame.title === 'Unverständlicher Funkspruch' ? frame.prompt : state.position.startsWith('Auf Abflugpunkt') ? 'Du stehst auf dem Abflugpunkt.' : '';
-      case 'aPattern': return frame.prompt.startsWith('Im Simulator kannst du')
-        ? 'Aus deiner Position ist ein stabiler Direktanflug nicht möglich.' : '';
-      default: return frame.title === 'Unverständlicher Funkspruch' || !frame.atc ? frame.prompt : '';
+      case 'dReady':
+        return position;
+      case 'dRightRequest':
+        return 'Nach dem Abheben · Ausflugroute rechts der Pistenachse';
+      case 'aPattern':
+        return frame.prompt.startsWith('Im Simulator kannst du')
+          ? 'Direktanflug aus der aktuellen Lage nicht möglich.'
+          : '';
+      default:
+        return '';
     }
   }
 
@@ -791,6 +1050,8 @@ export class App implements OnDestroy {
   }
 
   private focusNextAction(): void {
-    afterNextRender(() => this.nextAction()?.nativeElement.focus({ preventScroll: true }), { injector: this.injector });
+    afterNextRender(() => this.nextAction()?.nativeElement.focus({ preventScroll: true }), {
+      injector: this.injector,
+    });
   }
 }

@@ -18,6 +18,20 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('h1')?.textContent).toContain('Hello, bzf-trainer-22');
+    expect(compiled.querySelector('h1')?.textContent).toContain('BZF-Trainer EDDK');
+  });
+  it('opens the separate theory view and returns to the start', () => {
+    const fixture = TestBed.createComponent(App);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const theory = Array.from(host.querySelectorAll('button')).find((b) => b.textContent.trim() === 'Theorie');
+    expect(theory).toBeDefined();
+    theory?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-theory-view')).not.toBeNull();
+    host.querySelector<HTMLButtonElement>('.brand-home')?.click();
+    fixture.detectChanges();
+    expect(host.querySelector('app-theory-view')).toBeNull();
+    expect(host.querySelector('#start-title')).not.toBeNull();
   });
 });
