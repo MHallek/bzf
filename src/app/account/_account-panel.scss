@@ -33,7 +33,7 @@ p {
 }
 
 h2 {
-  font-size: clamp(1.3rem, 4vw, 1.65rem);
+  font-size: var(--bzf-title);
   line-height: 1.24;
   letter-spacing: -.02em;
 }
@@ -49,7 +49,7 @@ h2 {
 }
 
 .meta {
-  font-size: .85rem;
+  font-size: var(--bzf-text);
 }
 
 .notice {
@@ -120,7 +120,7 @@ button:disabled {
 .quiet {
   color: #b9c9df;
   background: transparent;
-  font-size: .875rem;
+  font-size: var(--bzf-text);
 }
 
 .quiet:hover:not(:disabled) {

@@ -4,7 +4,7 @@
 
 .section-title {
   margin: .2rem 0 .65rem;
-  font-size: 1.02rem;
+  font-size: var(--bzf-sub);
 }
 
 .table-scroll {
@@ -17,7 +17,7 @@
 table {
   width: 100%;
   border-collapse: collapse;
-  font-size: .88rem;
+  font-size: var(--bzf-text);
 }
 
 th,
@@ -30,7 +30,7 @@ td {
 thead th {
   color: #c3d6ec;
   background: #102135;
-  font-size: .82rem;
+  font-size: var(--bzf-text);
 }
 
 tbody tr {
@@ -94,7 +94,7 @@ tbody tr:hover {
 
 .role-tag {
   color: #a9bfd9;
-  font-size: .72rem;
+  font-size: var(--bzf-text);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -116,7 +116,7 @@ tbody tr:hover {
 .access-state {
   min-width: 4.1rem;
   color: #a8e5c9;
-  font-size: .78rem;
+  font-size: var(--bzf-text);
   font-weight: 700;
 }
 
@@ -215,7 +215,7 @@ input:focus-visible,
 
 .error {
   color: #ffb6b9;
-  font-size: .9rem;
+  font-size: var(--bzf-text);
   margin: .6rem 0;
 }
 
@@ -294,12 +294,12 @@ dialog p.error {
   display: block;
   margin-block-start: .2rem;
   color: #ffe197;
-  font-size: .75rem;
+  font-size: var(--bzf-text);
 }
 
 .loading-message {
   color: #a9bfd9;
-  font-size: .85rem;
+  font-size: var(--bzf-text);
   margin: .55rem 0 0;
 }
 
@@ -311,7 +311,7 @@ dialog p.error {
 
 .email-confirm-form label {
   color: #e4eefb;
-  font-size: .9rem;
+  font-size: var(--bzf-text);
 }
 
 .email-confirm-form input {

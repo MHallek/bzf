@@ -33,23 +33,24 @@ ol {
 
 .metric h3 {
   color: #bdd0e8;
-  font-size: .85rem;
+  font-size: var(--bzf-text);
 }
 
 .metric p:not(.metric-number),
 .chart p,
 .metrics-foot {
   color: #bacbe2;
-  font-size: .79rem;
+  font-size: var(--bzf-text);
 }
 
 .metric-number {
   color: #e8f3ff;
-  font-size: clamp(1.65rem, 5vw, 2.25rem);
+  font-size: var(--bzf-title);
   line-height: 1.15;
   margin: .32rem 0;
   font-weight: 780;
-  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
 .comparison {
@@ -79,13 +80,13 @@ ol {
 }
 
 .chart h3 {
-  font-size: .95rem;
+  font-size: var(--bzf-sub);
   margin-bottom: .2rem;
 }
 
 .day-bars {
   display: grid;
-  grid-template-columns: repeat(14, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.65rem), 1fr));
   gap: .22rem;
   padding: 0;
   margin-top: .65rem;
@@ -94,10 +95,10 @@ ol {
 
 .day-bars li {
   display: grid;
-  grid-template-rows: 1.15rem 3.6rem 1.15rem;
+  grid-template-rows: auto 3.6rem auto;
   gap: .2rem;
   min-width: 0;
-  font-size: .66rem;
+  font-size: var(--bzf-text);
   text-align: center;
   color: #becde1;
 }
@@ -192,7 +193,7 @@ ol {
   margin-inline-start: auto;
   pointer-events: auto;
   color: #b5cbe5;
-  font-size: .72rem;
+  font-size: var(--bzf-text);
   font-weight: 750;
   border-radius: 50%;
   border: 1px solid #3b536e;
@@ -228,4 +229,10 @@ ol {
   border-radius: .6rem;
   background: #15283d;
   box-shadow: 0 .4rem 1.4rem #0008;
+}
+
+/* BZF-Typografie: lesbare Diagrammbeschriftungen ohne Seitenüberlauf. */
+.day-value, .day-text { overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+@media (max-width: 23rem) {
+  .metrics { grid-template-columns: minmax(0, 1fr); }
 }

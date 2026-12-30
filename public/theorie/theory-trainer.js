@@ -191,15 +191,14 @@
           this.searchValue = '';
           this.changeView('pool'); return;
         case 'early': this.advance(true); return;
-        case 'options': case 'hint':
-          if (this.view !== 'learn' || !d || !q || d.stage === 'feedback') return;
+        case 'hint': {
+          if (this.view !== 'learn' || !d || !q || d.stage === 'feedback' || d.hint) return;
+          const distractors = d.order.filter((i) => i !== q.correct && i !== d.selected);
           d.stage = 'options';
-          if (action === 'hint' && !d.hint) {
-            const distractors = d.order.filter((i) => i !== q.correct && i !== d.selected);
-            d.hint = true;
-            d.eliminated = distractors[Math.floor(Math.random() * distractors.length)];
-          }
+          d.hint = true;
+          d.eliminated = distractors[Math.floor(Math.random() * distractors.length)];
           this.save(); this.render('options-label'); return;
+        }
         case 'solution':
           if (this.view !== 'learn' || !d || d.stage === 'feedback') return;
           d.selected = null; d.stage = 'feedback'; this.save(); this.render('feedback-heading'); return;
@@ -211,9 +210,7 @@
           const day = C.dateInt();
           C.rollDay(s, day);
           if (!s.draft) { this.advance(); return; }
-          const result = C.record(s, q, d, v, day);
-          const due = result.due === day + 1 ? 'morgen' : dateText(result.due);
-          this.message = `${grades[result.grade]} gespeichert. Nächste terminierte Wiederholung: ${due}.`;
+          C.record(s, q, d, v, day);
           this.advance(); return;
         }
         case 'mark': {
@@ -279,7 +276,8 @@
       if (this.view === 'exam' && s.exam?.deadline <= Date.now()) { this.finishExam(); return; }
       if (t.name === 'answer') {
         const index = Number(t.value);
-        if (this.view === 'learn' && s.draft?.stage === 'options' && index !== s.draft.eliminated) {
+        if (this.view === 'learn' && s.draft && s.draft.stage !== 'feedback' && s.draft.order.includes(index) && index !== s.draft.eliminated) {
+          s.draft.stage = 'options';
           s.draft.selected = index;
           const check = this.root.querySelector('[data-action="check"]');
           if (check) check.disabled = false;
@@ -320,8 +318,11 @@
         jump.setAttribute('aria-label', `Frage ${ex.index + 1}, ${current.selected === null ? 'offen' : current.guessed ? 'geraten' : 'beantwortet'}`);
       }
     }
-    top(title, subtitle = '', back = true) {
-      return `<div class="head"><div><p class="eyebrow">BZF I / II · Kenntnisteil</p><h2 id="heading" tabindex="-1">${title}</h2>${subtitle ? `<p class="muted lead">${subtitle}</p>` : ''}</div>${back ? btn('home', 'Übersicht', 'quiet') : ''}</div>`;
+    top(title, subtitle = '', back = true, meta = '') {
+      const heading = `<h2 id="heading" tabindex="-1">${title}</h2>`;
+      const overview = back ? btn('home', 'Übersicht', 'quiet') : '';
+      if (meta) return `<div class="head question-head"><p class="meta">${meta}</p>${overview}${heading}</div>`;
+      return `<div class="head"><div>${heading}${subtitle ? `<p class="muted lead">${subtitle}</p>` : ''}</div>${overview}</div>`;
     }
     home() {
       const s = this.state;
@@ -329,84 +330,76 @@
       const pending = s.practice.pending.length;
       const mocks = [...new Set(s.results.filter((m) => m.right >= C.TARGET).map((m) => m.day))].length;
       let deadline = '';
-      if (p.daysLeft !== null && p.daysLeft < 0) deadline = 'Der eingetragene Prüfungstermin liegt zurück.';
-      else if (p.daysLeft === 0) deadline = 'Heute ist dein Prüfungstag. Wiederhole gezielt statt den ganzen Katalog.';
-      else if (p.daysLeft > 0 && p.daysLeft <= C.RESERVE) deadline = `Noch ${plural(p.daysLeft, 'Tag', 'Tage')}. Jetzt sind Simulationen und Fehleranalyse dran.${p.unseen.length ? ` ${p.unseen.length} Fragen sind noch neu; bei Bedarf kannst du eine Extrarunde starten.` : ''}`;
-      else if (p.daysLeft > C.RESERVE) deadline = `Noch ${p.daysLeft} Tage. Für den ersten Durchgang brauchst du ab heute etwa ${p.minimum} neue Fragen pro Tag; die letzten ${C.RESERVE} Tage sind als Puffer eingeplant.${p.minimum > Math.min(C.MAX_NEW, s.settings.reviewLimit) ? ' Mit den aktuellen Limits reicht das rechnerisch nicht aus.' : ''}`;
+      if (p.daysLeft !== null && p.daysLeft < 0) deadline = 'Prüfungstermin liegt zurück.';
+      else if (p.daysLeft === 0) deadline = 'Heute ist Prüfungstag.';
+      else if (p.daysLeft > 0 && p.daysLeft <= C.RESERVE) deadline = `Prüfung in ${plural(p.daysLeft, 'Tag', 'Tagen')}. Zeit für Probeläufe.`;
+      else if (p.daysLeft > C.RESERVE) deadline = `Prüfung in ${p.daysLeft} Tagen · Ziel: ${p.minimum} neue Fragen pro Tag.${p.minimum > Math.min(C.MAX_NEW, s.settings.reviewLimit) ? ' Das Tagesbudget reicht dafür nicht.' : ''}`;
       const nextDate = bank.reduce((min, q) => {
         const c = s.cards[q.id]; return c && c.due > s.practice.day ? Math.min(c.due, min) : min;
       }, Infinity);
-      return `${this.top('Theorie lernen', 'Erst aus dem Kopf antworten. Dann prüfen und ehrlich bewerten.', false)}
+      return `${this.top('Theorie lernen', '', false)}
         <div class="stats" aria-label="Lernstand">
           <div><strong>${known}<small> / ${bank.length}</small></strong><span>Bearbeitet</span></div>
           <div><strong>${p.due.length}</strong><span>Heute fällig</span></div>
-          <div><strong>${solid}</strong><span>Aktuell sicher*</span></div>
+          <div><strong>${solid}</strong><span>Aktuell sicher</span></div>
           <div><strong>${weak}</strong><span>Zur Vertiefung</span></div>
         </div>
         <section class="panel plan"><div class="line"><h3>Dein Tagesplan</h3>${btn('settings', 'Einstellungen', 'quiet small')}</div>
-          <p>${s.practice.newDone} neu gelernt · ${s.practice.reviewDone} terminierte oder gezielte Wiederholungen · ${pending} im Kurzzeit-Puffer</p>
-          <p class="muted">${p.canNew ? `Nach den fälligen Wiederholungen: bis zu ${p.canNew} neue Fragen im aktuellen Tagesbudget.` : p.due.length ? 'Erst die fälligen Fragen abarbeiten. Momentan sind keine neuen Fragen im Tagesbudget.' : `Heute sind keine weiteren neuen Fragen eingeplant.${Number.isFinite(nextDate) ? ` Nächste Wiederholungen: ${dateText(nextDate)}.` : ''}`}</p>
-          ${deadline ? `<p class="callout">${deadline}</p>` : '<p class="muted">Prüfungstermin noch nicht eingetragen. Mit Datum rechnet der Trainer den Lernplan rückwärts.</p>'}
+          <p>${s.practice.newDone} neu gelernt · ${s.practice.reviewDone} wiederholt${pending ? ` · ${pending} im Kurzpuffer` : ''}</p>
+          ${p.canNew ? `<p class="muted">Bis zu ${p.canNew} neue Fragen heute</p>` : !p.due.length && Number.isFinite(nextDate) ? `<p class="muted">Nächste Wiederholung: ${dateText(nextDate)}</p>` : ''}
+          ${deadline ? `<p class="callout">${deadline}</p>` : ''}
           <div class="actions">${btn('daily', s.draft ? 'Lernfrage fortsetzen' : 'Tagestraining starten', 'primary')}${p.due.length || p.unseen.length ? btn('extra', 'Extrarunde', 'quiet') : ''}</div>
         </section>
         <div class="tiles">
-          <section class="panel"><h3>Wackelkandidaten</h3><p class="muted">Fehler, Merkliste und ähnliche Begriffe gezielt angehen.</p><div class="actions">${btn('focus', 'Merkliste üben', 'quiet', weak || pending ? '' : 'disabled')}${btn('contrast', 'Verwechslungspaare', 'quiet')}</div></section>
-          <section class="panel"><h3>Prüfungssimulation</h3><p class="muted">100 Fragen, 60 Minuten. Lernziel: 90+ an drei verschiedenen Tagen (${Math.min(mocks, 3)}/3).</p><div class="actions">${btn('exam-ready', s.exam ? 'Simulation fortsetzen' : 'Simulation öffnen', 'quiet')}${s.results.length ? btn('result', 'Letztes Ergebnis', 'quiet', 'data-value="0"') : ''}</div></section>
+          <section class="panel"><h3>Wackelkandidaten</h3><div class="actions">${btn('focus', 'Merkliste üben', 'quiet', weak || pending ? '' : 'disabled')}${btn('contrast', 'Verwechslungspaare', 'quiet')}</div></section>
+          <section class="panel"><h3>Prüfungssimulation</h3><p class="muted">${C.EXAM_SIZE} Fragen · 60 Minuten · ${Math.min(mocks, 3)}/3 Probeläufe mit ${C.TARGET}+</p><div class="actions">${btn('exam-ready', s.exam ? 'Simulation fortsetzen' : 'Simulation öffnen', 'quiet')}${s.results.length ? btn('result', 'Letztes Ergebnis', 'quiet', 'data-value="0"') : ''}</div></section>
         </div>
         <div class="actions secondary">${btn('progress', 'Fortschritt nach Thema', 'quiet')}${btn('pool', 'Fragenkatalog durchsuchen', 'quiet')}</div>
-        <p class="fine">* Gut oder Leicht bewertet, noch nicht wieder fällig und nicht markiert. Das ist ein Trainingsindikator, keine Bestehensprognose.</p>
-        <p class="fine">${source()} · Bundesnetzagentur, gültig ab 1. Mai 2024 · Lernstand nur in diesem Browser.</p>`;
+        <p class="fine">${source()}</p>`;
     }
     learn() {
       const s = this.state, d = s.draft;
       if (!d) return this.emptyLearn();
       const q = byId.get(d.id);
       const retry = s.practice.pending.find((r) => r.id === d.id);
-      const hint = `<p class="fine">Mit Tipp oder nur wiedererkannt? Das zählt als <strong>Nochmal</strong>, nicht als freier Abruf.</p>`;
-      const intro = d.stage === 'think'
-        ? `<div class="tip"><p><strong>Was wäre deine Antwort?</strong> Sag sie laut oder formuliere sie im Kopf, bevor du die Auswahl siehst.</p></div>
-          <div class="actions">${btn('options', 'Antwortoptionen zeigen', 'primary')}${btn('hint', 'Tipp nutzen', 'quiet')}${btn('solution', 'Weiß ich nicht', 'quiet')}</div>` : '';
-      const options = d.stage === 'options'
-        ? `<p class="muted" id="options-label" tabindex="-1">Wähle eine Antwort.${d.hint ? ' Tipp aktiv: Eine falsche Option wurde gestrichen.' : ''}</p>${this.options(q, d)}
-          <div class="actions">${btn('check', 'Antwort prüfen', 'primary', d.selected === null ? 'disabled' : '')}${!d.hint ? btn('hint', 'Tipp nutzen', 'quiet') : ''}${btn('solution', 'Lösung ohne Auswahl', 'quiet')}</div>${hint}` : '';
-      return `${this.top(escape(q.stem))}<p class="meta">${modes[d.kind]} · Frage ${q.id} · ${escape(q.topic)}${retry && retry.after.length < retry.gap ? ' · vorgezogen' : ''}</p>
-        ${figure(q)}${intro}${options}${d.stage === 'feedback' ? this.feedback(q, d) : ''}`;
+      const meta = `${modes[d.kind]} · Frage ${q.id} · ${escape(q.topic)}${retry && retry.after.length < retry.gap ? ' · vorgezogen' : ''}`;
+      return `${this.top(escape(q.stem), '', true, meta)}${figure(q)}${d.stage === 'feedback'
+        ? this.feedback(q, d)
+        : `${this.options(q, d)}<div class="actions learn-actions">${btn('check', 'Antwort prüfen', 'primary', d.selected === null ? 'disabled' : '')}
+          <div class="learn-tools">${!d.hint ? btn('hint', 'Tipp nutzen', 'quiet') : ''}${btn('solution', 'Lösung ohne Auswahl', 'quiet')}</div></div>`}`;
     }
-    options(q, item) {
-      return `<fieldset class="answers" aria-label="Vier Antwortmöglichkeiten"><legend class="sr-only">Eine Antwort auswählen</legend>
-        ${item.order.map((i, j) => `<label class="answer${item.eliminated === i ? ' eliminated' : ''}">
-          <input type="radio" name="answer" value="${i}" ${item.selected === i ? 'checked' : ''} ${item.eliminated === i ? 'disabled' : ''}>
-          <span class="letter" aria-hidden="true">${letters[j]}</span><span>${escape(q.answers[i])}</span>
-          ${item.eliminated === i ? '<span class="tag">gestrichen</span>' : ''}</label>`).join('')}</fieldset>`;
+    options(q, item, resolved = false) {
+      const learn = this.view === 'learn';
+      return `<fieldset class="answers${resolved ? ' resolved' : ''}" ${learn && !resolved ? 'id="options-label" tabindex="-1"' : ''} ${resolved ? 'disabled' : ''}><legend class="sr-only">${resolved ? 'Antwortmöglichkeiten mit Lösung' : 'Eine Antwort auswählen'}</legend>
+        ${item.order.map((i, j) => {
+          const eliminated = item.eliminated === i;
+          const right = resolved && i === q.correct;
+          const wrongChoice = resolved && i === item.selected && !right;
+          const status = right ? 'Richtig' : wrongChoice ? 'Deine Auswahl' : eliminated && !resolved ? 'gestrichen' : '';
+          return `<label class="answer${eliminated && !resolved ? ' eliminated' : ''}${right ? ' right-answer' : wrongChoice ? ' wrong-answer' : ''}">
+            <input type="radio" name="answer" value="${i}" ${item.selected === i ? 'checked' : ''} ${eliminated ? 'disabled' : ''}>
+            <span class="letter" aria-hidden="true">${letters[j]}</span><span class="answer-copy">${escape(q.answers[i])}${status ? ` <span class="option-status">${status}</span>` : ''}</span></label>`;
+        }).join('')}</fieldset>`;
     }
     feedback(q, d) {
       const correct = d.selected === q.correct;
       const locked = !correct || d.hint;
-      const answer = `<div class="answer verdict ${correct && !d.hint ? 'ok' : 'attention'}"><div><h3 tabindex="-1" id="feedback-heading">${!correct ? (d.selected === null ? 'Lösung' : 'Nicht richtig') : d.hint ? 'Richtig mit Tipp' : 'Richtig ausgewählt'}</h3>
-        <p><strong>Richtige Antwort:</strong> ${escape(q.answers[q.correct])}</p>${d.selected !== null && !correct ? `<p>Deine Auswahl: ${escape(q.answers[d.selected])}</p>` : ''}</div></div>`;
-      const nextDay = C.dateInt();
-      const labels = [ 'Geraten, erkannt oder falsch', 'Richtig, aber mit Mühe', 'Sicher richtig und erklärbar', 'Sofort richtig und erklärbar' ];
+      const title = d.selected === null ? 'Lösung' : !correct ? 'Falsch' : d.hint ? 'Richtig mit Tipp' : 'Richtig';
       const rating = grades.slice(1).map((name, i) => {
         const n = i + 1;
         if (locked && n > 1) return '';
-        const interval = C.interval({ ...this.state.cards[q.id], id: q.id, leech: C.isWeak(this.state, q.id) }, n, nextDay, this.state.settings.examDate);
-        const current = this.state.cards[q.id];
-        const when = d.kind === 'retry' ? 'Termin bleibt' : n === 1 ? 'Kurzpuffer & morgen'
-          : current && (current.last === nextDay || current.due > nextDay) ? 'Termin bleibt'
-            : interval === 1 ? 'Morgen' : `In ${interval} Tagen`;
-        return btn('grade', `<strong>${name}</strong><small>${labels[i]} · ${when}</small>`, n === 1 ? 'grade again' : 'grade', `data-value="${n}"`);
+        return btn('grade', name, locked ? 'grade primary' : n === 1 ? 'grade quiet' : 'grade', `data-value="${n}"`);
       }).join('');
-      return `${answer}<p class="muted">${locked ? 'Der freie Abruf hat diesmal nicht geklappt. Die Frage bleibt im Lernplan.' : 'Entscheidend ist, ob du die Antwort schon vor den Optionen wusstest. Bei Raten oder Wiedererkennen wähle „Nochmal“.'}</p>
-        <div class="grades" aria-label="Abruf bewerten">${rating}</div>${this.studyNote(q)}`;
+      return `<h3 class="learn-result" tabindex="-1" id="feedback-heading">${title}</h3>${this.options(q, d, true)}
+        <div class="grades" role="group" aria-label="Antwort bewerten">${rating}</div>${this.studyNote(q)}`;
     }
     studyNote(q) {
       const s = this.state;
       const pair = contrasts.find((p) => p.ids.includes(q.id));
-      return `<div class="study"><div class="line"><div>${source(q.page)}</div>${btn('mark', s.marked[q.id] ? 'Auf Merkliste' : 'Auf Merkliste setzen', 'quiet small', `data-value="${q.id}" aria-pressed="${Boolean(s.marked[q.id])}"`)}</div>
-        ${s.cards[q.id]?.leech ? '<p class="callout">Wackelkandidat: an mehreren Tagen nicht frei abgerufen. Formuliere eine eigene Regel oder prüfe das Verwechslungspaar, statt nur die Lösung zu lesen.</p>' : ''}
+      return `<div class="study"><div class="line"><div>${s.cards[q.id]?.leech ? 'Wackelkandidat' : ''}</div>${btn('mark', s.marked[q.id] ? 'Auf Merkliste' : 'Auf Merkliste setzen', 'quiet small', `data-value="${q.id}" aria-pressed="${Boolean(s.marked[q.id])}"`)}</div>
         ${pair ? `<details><summary>Verwechslungspaar: ${escape(pair.title)}</summary><p>${escape(pair.cue)}</p><p class="muted">${escape(pair.rule)}</p></details>` : ''}
-        <label for="mnemonic">Mein Merksatz <span class="fine">· automatisch lokal gespeichert</span></label>
-        <textarea id="mnemonic" maxlength="320" rows="2" placeholder="Warum stimmt die Lösung? Was habe ich verwechselt?">${escape(s.notes[q.id])}</textarea></div>`;
+        <details><summary>Merksatz</summary><label class="sr-only" for="mnemonic">Mein Merksatz</label>
+        <textarea id="mnemonic" maxlength="320" rows="2">${escape(s.notes[q.id])}</textarea><p class="fine">${source(q.page)}</p></details></div>`;
     }
     emptyLearn() {
       const s = this.state;
@@ -414,18 +407,18 @@
       const pending = s.practice.pending.filter((r) => !isFocus || !this.opts.topic || byId.get(r.id)?.topic === this.opts.topic);
       const remaining = pending.length ? Math.min(...pending.map((r) => r.gap - r.after.length)) : 0;
       const p = C.plan(s, bank, s.practice.day);
-      return `${this.top(isFocus ? 'Fokusrunde beendet' : 'Tagesrunde beendet')}
-        <p>${isFocus ? 'Für diese Auswahl ist heute keine weitere Frage offen.' : p.due.length ? `Noch ${plural(p.due.length, 'fällige Frage', 'fällige Fragen')}. Das Tagesbudget ist erreicht.` : 'Für jetzt ist nichts weiter eingeplant.'}</p>
-        ${pending.length ? `<p class="callout">${plural(pending.length, 'Frage wartet', 'Fragen warten')} im Kurzzeit-Puffer. Für die nächste fehlen noch ${plural(remaining, 'andere Frage', 'andere Fragen')}. Lerne bei Bedarf weiter oder zieh die Wiederholung bewusst vor. Die Kontrolle am nächsten Tag bleibt.</p>` : ''}
-        <div class="actions">${btn('home', 'Zur Lernübersicht', 'primary')}${pending.length ? btn('early', 'Pufferfrage vorziehen', 'quiet') : ''}${!isFocus && !this.opts.extra && (p.due.length || p.unseen.length) ? btn('extra', 'Extrarunde starten', 'quiet') : ''}</div>`;
+      return `${this.top(isFocus ? 'Fokusrunde beendet' : 'Tagesrunde beendet', '', false)}
+        ${!isFocus && p.due.length ? `<p>Tagesbudget erreicht · noch ${plural(p.due.length, 'fällige Frage', 'fällige Fragen')}</p>` : ''}
+        ${pending.length ? `<p class="callout">${pending.length} im Kurzpuffer · noch ${plural(remaining, 'andere Frage', 'andere Fragen')} bis zur nächsten Wiederholung</p>` : ''}
+        <div class="actions">${btn('home', 'Übersicht', 'primary')}${pending.length ? btn('early', 'Pufferfrage vorziehen', 'quiet') : ''}${!isFocus && !this.opts.extra && (p.due.length || p.unseen.length) ? btn('extra', 'Extrarunde starten', 'quiet') : ''}</div>`;
     }
     settings() {
       const s = this.state.settings;
-      return `${this.top('Lernplan einstellen', 'Ohne Termin funktioniert das Training genauso – nur ohne Countdown.')}
+      return `${this.top('Lernplan einstellen')}
         <form id="settings-form" class="form-grid">
           <label>Prüfungstermin <span class="fine">(optional)</span><input name="examDate" type="date" min="2000-01-01" max="2099-12-31" value="${escape(s.examDate)}"></label>
-          <label>Neue Fragen pro Tag<input name="newLimit" type="number" min="5" max="80" required value="${s.newLimit}" aria-describedby="new-help"><span class="fine" id="new-help">Standard: 30. Der Termin kann das Ziel erhöhen, solange das Budget es zulässt.</span></label>
-          <label>Tagesbudget für neue &amp; fällige Fragen<input name="reviewLimit" type="number" min="10" max="261" required value="${s.reviewLimit}" aria-describedby="budget-help"><span class="fine" id="budget-help">Standard: 70. Kurze Nachtests zählen separat; volle Tage lassen sich per Extrarunde verlängern.</span></label>
+          <label>Neue Fragen pro Tag<input name="newLimit" type="number" min="5" max="80" required value="${s.newLimit}" aria-describedby="new-help"><span class="fine" id="new-help">Standard: 30. Je nach Prüfungstermin kann das Ziel steigen.</span></label>
+          <label>Tagesbudget für neue &amp; fällige Fragen<input name="reviewLimit" type="number" min="10" max="261" required value="${s.reviewLimit}" aria-describedby="budget-help"><span class="fine" id="budget-help">Standard: 70. Kurze Nachtests zählen separat.</span></label>
           <button type="submit" class="primary">Lernplan speichern</button>
         </form>`;
     }
@@ -458,17 +451,17 @@
     pool() {
       if (this.reviewId) {
         const q = byId.get(this.reviewId);
-        return `${this.top(escape(q.stem))}<p class="meta">Nachschlagen · Frage ${q.id} · ${escape(q.topic)}</p>${figure(q)}
+        return `${this.top(escape(q.stem), '', true, `Frage ${q.id} · ${escape(q.topic)}`)}${figure(q)}
           <details class="panel"><summary>Amtliche Lösung anzeigen</summary><p><strong>${escape(q.answers[q.correct])}</strong></p></details>
           ${this.studyNote(q)}<div class="actions">${btn('pool', 'Zur Katalogsuche', 'quiet')}</div>`;
       }
-      return `${this.top('Fragenkatalog durchsuchen', 'Schlag gezielt eine Nummer, einen Begriff oder ein Thema nach.')}
+      return `${this.top('Fragenkatalog durchsuchen')}
         <label for="pool-search">Nummer oder Suchbegriff</label><input type="search" id="pool-search" placeholder="z. B. 117 oder QNH" value="${escape(this.searchValue)}">
         <div id="pool-matches">${this.poolMatches()}</div>`;
     }
     examReady() {
-      return `${this.top('Prüfungssimulation', 'Ein zufälliger Probelauf aus dem amtlichen Katalog, ohne Tipps oder Sofortfeedback.')}
-        <div class="panel plan"><ul><li>${C.EXAM_SIZE} verschiedene Fragen in 60 Minuten.</li><li>Markiere geratene Antworten, um sie später gezielt zu wiederholen.</li><li>Du kannst Fragen überspringen und zurückspringen. Beim Verlassen läuft die Zeit weiter.</li><li>${C.PASS} richtige Antworten entsprechen der Bestehensgrenze der Theorie-Vollprüfung. Dein Übungsziel: ${C.TARGET} oder mehr.</li></ul>
+      return `${this.top('Prüfungssimulation')}
+        <div class="panel plan"><ul><li>${C.EXAM_SIZE} Fragen · 60 Minuten · Bestehensgrenze: ${C.PASS} richtige Antworten</li><li>Beim Verlassen läuft die Zeit weiter.</li></ul>
         ${this.state.exam ? `<p class="callout">Es läuft bereits eine Simulation. Restzeit: <span data-timer>${formatTime(this.state.exam.deadline - Date.now())}</span> Min.</p>` : ''}
         ${btn('start-exam', this.state.exam ? 'Simulation fortsetzen' : 'Simulation starten', 'primary')}</div>`;
     }

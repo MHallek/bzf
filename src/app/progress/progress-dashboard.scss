@@ -35,7 +35,7 @@
 
 .dash-subtitle {
   margin: 1.2rem 0 .45rem;
-  font-size: 1rem;
+  font-size: var(--bzf-sub);
 }
 
 .dash-notes {
@@ -96,7 +96,7 @@
 
 .admin-table {
   border-collapse: collapse;
-  font-size: .85rem;
+  font-size: var(--bzf-text);
   width: 100%;
   background: #0b1727;
 }
@@ -105,7 +105,8 @@
 .admin-table td {
   text-align: start;
   padding: .5rem .65rem;
-  white-space: nowrap;
+  min-width: 5.5rem;
+  overflow-wrap: anywhere;
 }
 
 .admin-table tbody tr+tr,
@@ -130,7 +131,7 @@
 }
 
 .admin-access {
-  font-size: .8rem;
+  font-size: var(--bzf-text);
   font-weight: 700;
   color: #a8e5c9;
 }
@@ -141,7 +142,7 @@
 
 .admin-status:not(:empty) {
   margin-top: .65rem;
-  font-size: .875rem;
+  font-size: var(--bzf-text);
   color: #a8e5c9;
 }
 

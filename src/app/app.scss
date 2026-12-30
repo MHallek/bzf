@@ -3,7 +3,7 @@
   min-height: 100vh;
   color: #ebf1fa;
   background: #08111f;
-  font: 400 1rem/1.55 system-ui, sans-serif;
+  font: 400 var(--bzf-text)/1.55 var(--bzf-font);
 }
 
 * { box-sizing: border-box; }
@@ -24,14 +24,15 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: .75rem;
 }
 
 .topbar { margin-bottom: 1.25rem; }
 h1, h2, p { margin: 0; }
-h1 { font-size: 1.125rem; letter-spacing: -.02em; }
+h1 { font-size: var(--bzf-sub); }
 h1 span { color: #9eb6d5; font-weight: 500; }
-h2 { font-size: clamp(1.3rem, 4vw, 1.65rem); line-height: 1.24; letter-spacing: -.02em; }
+h2 { line-height: 1.24; }
 
 .auth-view {
   width: min(100%, 26rem);
@@ -60,9 +61,9 @@ h2 { font-size: clamp(1.3rem, 4vw, 1.65rem); line-height: 1.24; letter-spacing: 
 }
 
 .solution { border-color: #84d6b0; background: #112b25; }
-.eyebrow { margin-bottom: .3rem; color: #bdd2ec; font-size: .75rem; font-weight: 750; letter-spacing: .05em; }
+.eyebrow { margin-bottom: .3rem; color: #bdd2ec; font-weight: 750; letter-spacing: .05em; }
 .solution .eyebrow { color: #a5e3c6; }
-.message { font-size: 1.08rem; }
+.message { font-size: var(--bzf-sub); }
 
 .actions {
   display: grid;
@@ -92,7 +93,7 @@ button:focus-visible { outline: 2px solid #f0f5fd; outline-offset: 3px; }
 .good:hover { background: #244c3c; }
 .wrong { color: #ffe0dd; border-color: #925955; background: #472928; }
 .wrong:hover { background: #583331; }
-.quiet { color: #b9c9df; background: transparent; font-size: .875rem; }
+.quiet { color: #b9c9df; background: transparent; }
 .quiet:hover { background: #1a2b41; }
 .secondary {
   display: grid;
@@ -109,8 +110,8 @@ button:focus-visible { outline: 2px solid #f0f5fd; outline-offset: 3px; }
 .secondary-start { flex-wrap: wrap; min-width: 0; }
 .secondary-audio, .secondary-note { justify-self: end; }
 .secondary button { padding-inline: clamp(.35rem, 2vw, .75rem); }
-.secondary-note button { white-space: nowrap; }
-.run-signin { margin-top: 1rem; font-size: .875rem; }
+.secondary-note { flex-wrap: wrap; }
+.run-signin { margin-top: 1rem; }
 .run-signin .context { margin: 0 0 .45rem; }
 
 .start-actions { grid-template-columns: 1fr 1fr minmax(7rem, 1.05fr); }
@@ -121,10 +122,11 @@ button:focus-visible { outline: 2px solid #f0f5fd; outline-offset: 3px; }
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: .5rem;
 }
 
-.panel-head button { flex-shrink: 0; }
+.panel-head button { max-width: 100%; }
 .note-form, .note-item { padding: .85rem 1rem; border: 1px solid #30465f; border-radius: .65rem; background: #0b1727; }
 .note-form { margin-top: .5rem; }
 .note-form label { font-weight: 700; }
@@ -146,16 +148,16 @@ textarea:focus-visible, summary:focus-visible { outline: 2px solid #a2ccff; outl
 button:disabled { cursor: default; opacity: .55; }
 .note-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: .4rem; margin-top: .6rem; }
 .note-list { list-style: none; display: grid; gap: .7rem; margin: .9rem 0 0; padding: 0; }
-.note-meta, .feedback { color: #b9c9df; font-size: .82rem; }
+.note-meta, .feedback { color: #b9c9df; }
 .note-text { margin: .35rem 0 .55rem; white-space: pre-wrap; }
-.note-history { padding-top: .5rem; border-top: 1px solid #30465f; font-size: .875rem; }
+.note-history { padding-top: .5rem; border-top: 1px solid #30465f; }
 .note-history summary { cursor: pointer; min-height: 1.6rem; font-weight: 650; }
 .note-history > p { margin-top: .4rem; }
 .history-list { margin: .5rem 0 .2rem; padding-left: 1.6rem; }
 .history-list > li { padding: .35rem .45rem; }
 .history-list > li + li { margin-top: .3rem; }
 .marked-step { border-radius: .35rem; background: #1c3551; }
-.step-tag { display: inline-block; margin-left: .35rem; color: #aecffa; font-size: .75rem; }
+.step-tag { display: inline-block; margin-left: .35rem; color: #aecffa; }
 .feedback:not(:empty) { margin-top: .55rem; }
 
 @media (max-width: 26rem) {
@@ -181,7 +183,7 @@ button:disabled { cursor: default; opacity: .55; }
 .brand-home:hover:not(:disabled) { color: #a2ccff; }
 
 .run-summary { margin-top: 1rem; }
-.run-summary h3 { margin: 0; color: #b6c6da; font-size: .875rem; }
+.run-summary h3 { margin: 0; color: #b6c6da; }
 .run-summary-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -189,10 +191,10 @@ button:disabled { cursor: default; opacity: .55; }
   margin: .45rem 0 0;
 }
 .run-score { padding: .65rem .85rem; border: 1px solid; border-radius: .55rem; }
-.run-score dt { font-size: .875rem; font-weight: 650; }
+.run-score dt { font-weight: 650; }
 .run-score dd {
   margin: .05rem 0 0;
-  font-size: 1.65rem;
+  font-size: var(--bzf-title);
   font-weight: 750;
   font-variant-numeric: tabular-nums;
   line-height: 1.2;
@@ -229,7 +231,7 @@ button:disabled { cursor: default; opacity: .55; }
   color: #ddf8ed;
   box-shadow: 0 .35rem 1.4rem #0006;
 }
-.link-error { display: flex; align-items: center; justify-content: space-between; gap: .65rem; margin-bottom: 1rem; }
+.link-error { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .65rem; margin-bottom: 1rem; }
 .link-error p { margin: 0; }
 
 .admin-view-switch {
@@ -251,7 +253,6 @@ button:disabled { cursor: default; opacity: .55; }
   background: transparent;
   color: #b8cce4;
   font: inherit;
-  font-size: .9rem;
   font-weight: 700;
   cursor: pointer;
 }
@@ -278,12 +279,11 @@ button:disabled { cursor: default; opacity: .55; }
   display: inline-block;
   margin-inline-start: .45rem;
   color: #b9c9df;
-  font-size: .82rem;
   font-weight: 500;
 }
 .note-run > .note-history { margin-top: .55rem; }
 
-.note-run-history > h4 { margin: .15rem 0 .35rem; font-size: .95rem; }
+.note-run-history > h4 { margin: .15rem 0 .35rem; font-size: var(--bzf-sub); }
 .history-list > .annotated-step {
   border-inline-start: 3px solid #ec9a50;
   background: #32251e;
@@ -296,4 +296,13 @@ button:disabled { cursor: default; opacity: .55; }
 
 @media (min-width: 26.01rem) {
   .start-actions:not(.start-owner) .outline { grid-column: 1 / -1; }
+}
+
+/* BZF-Typografie: Bedienelemente bei wenig Platz umbrechen. */
+@media (max-width: 30rem) {
+  .secondary { grid-template-columns: minmax(0, 1fr); }
+  .secondary-audio, .secondary-note { justify-self: start; }
+}
+@media (max-width: 21rem) {
+  .start-actions, .run-summary-grid { grid-template-columns: minmax(0, 1fr); }
 }

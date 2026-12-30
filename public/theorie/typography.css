@@ -1,0 +1,32 @@
+/* BZF: eine Schriftfamilie, drei skalierbare Textgrößen. */
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("./fonts/atkinson-next.ttf") format("truetype");
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Atkinson Hyperlegible Next";
+  src: url("./fonts/atkinson-next-italic.ttf") format("truetype");
+  font-style: italic;
+  font-weight: 200 800;
+  font-display: swap;
+}
+
+:root {
+  --bzf-font: "Atkinson Hyperlegible Next", system-ui, sans-serif;
+  --bzf-text: 1rem;
+  --bzf-sub: 1.25rem;
+  --bzf-title: 1.75rem;
+  font-family: var(--bzf-font);
+  font-size: 100%;
+  line-height: 1.55;
+}
+
+body { font-size: var(--bzf-text); }
+:where(button, input, select, textarea, optgroup, option) { font: inherit; }
+:where(small, sub, sup) { font-size: var(--bzf-text); }
+:where(h1, h2) { font-size: var(--bzf-title); line-height: 1.2; }
+:where(h3, h4, h5, h6) { font-size: var(--bzf-sub); line-height: 1.3; }
