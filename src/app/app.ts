@@ -30,6 +30,7 @@ import { progressMetrics } from './progress/progress-metrics';
 import type { PracticeEvent } from './progress/progress-metrics';
 import { ProgressSummary } from './progress/progress-summary';
 import { TheoryView } from './theory/theory-view';
+import { TranslationView } from './translation/translation-view';
 
 type Playback = { message: string; station: string; lang: Lang };
 type ActiveTurn = {
@@ -60,7 +61,7 @@ function takeOwnerEmailConfirmation(): string | null {
 @Component({
   selector: 'app-root',
   standalone: true,
-  imports: [NgTemplateOutlet, ProgressSummary, AuthDialog, AccountDialog, AdminUserManagement, TheoryView],
+  imports: [NgTemplateOutlet, ProgressSummary, AuthDialog, AccountDialog, AdminUserManagement, TheoryView, TranslationView],
   templateUrl: './app.html',
   styleUrls: ['./app.scss', './progress/progress-dashboard.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -68,6 +69,7 @@ function takeOwnerEmailConfirmation(): string | null {
 export class App implements OnDestroy {
   readonly turn = signal<Turn | null>(null);
   readonly theoryOpen = signal(false);
+  readonly translationOpen = signal(false);
   readonly radioLanguage = signal<Lang>('de');
   readonly audio = signal(false);
   readonly revealed = signal(false);
@@ -376,6 +378,10 @@ export class App implements OnDestroy {
     this.theoryOpen.set(true);
   }
 
+  openTranslation(): void {
+    this.translationOpen.set(true);
+  }
+
   goHome(): void {
     if (this.emailConfirmation()) {
       this.cancelEmailConfirmation();
@@ -400,6 +406,7 @@ export class App implements OnDestroy {
 
   private returnToHome(): void {
     this.theoryOpen.set(false);
+    this.translationOpen.set(false);
     this.stopSpeech();
     this.headerPanel.set(null);
     if (this.panel()) this.closeNotesPanel(false);

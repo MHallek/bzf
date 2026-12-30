@@ -1,5 +1,5 @@
 <div class="shell" [class.dashboard-shell]="panel() !== null && !headerPanel()"
-  [class.theory-shell]="theoryOpen() && !headerPanel() && !auth.recovering() && !emailConfirmation()">
+  [class.theory-shell]="(theoryOpen() || translationOpen()) && !headerPanel() && !auth.recovering() && !emailConfirmation()">
   <header class="topbar">
     <h1>
       <button type="button" class="brand-home" aria-label="BZF-Trainer EDDK – zur Startseite"
@@ -412,6 +412,11 @@
         <button type="button" class="quiet" [disabled]="authBusy()" (click)="cancelNoteAccess()">Zur Übung</button>
       </ng-template>
       <ng-container [ngTemplateOutlet]="viewFooter" [ngTemplateOutletContext]="{ back: gateBack }"></ng-container>
+    } @else if (translationOpen()) {
+      <app-translation-view />
+      <div class="secondary"><div class="secondary-start">
+        <button type="button" class="quiet" (click)="goHome()">← Zur Startseite</button>
+      </div></div>
     } @else if (theoryOpen()) {
       <app-theory-view />
       <div class="secondary"><div class="secondary-start">
@@ -531,6 +536,7 @@
           <button #nextAction type="button" class="primary" (click)="begin('arrival')">Anflug</button>
           <button type="button" class="primary" (click)="begin('departure')">Abflug</button>
           <button type="button" class="primary" (click)="openTheory()">Theorie</button>
+          <button type="button" class="primary" (click)="openTranslation()">Englisch übersetzen</button>
           <button #notesButton type="button" class="quiet outline" (click)="openNotesPanel('mine')">Fortschritt</button>
           @if (isAdmin()) {
             <button type="button" class="quiet outline" (click)="openNotesPanel('admin')">Admin</button>
