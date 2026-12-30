@@ -648,10 +648,10 @@ export function frameFor(s) {
     );
   const stationName = (st) =>
     st === 'GND'
-      ? w('Köln Bonn Rollkontrolle', 'Cologne Ground')
+      ? w('Köln Bonn Rollkontrolle', 'Köln/Bonn Ground')
       : st === 'DEL'
-        ? w('Köln Bonn Delivery', 'Cologne Delivery')
-        : w('Köln Bonn Turm', 'Cologne Tower');
+        ? w('Köln Bonn Delivery', 'Köln/Bonn Delivery')
+        : w('Köln Bonn Turm', 'Köln/Bonn Tower');
   const atk = (de, eng) => `${CS}, ${w(de, eng)}`;
   const radio = (title, prompt, atc, model, rules, hint, runwayChecks) => ({
     kind: 'radio',
@@ -676,12 +676,12 @@ export function frameFor(s) {
     prompt: `Stelle ${STATIONS[targetStation]} ein. Erst nach dem Wechsel kann die neue Stelle gerufen werden.`,
     targetStation,
   });
-  const initial = (st) =>
+  const initial = (st, englishPosition = '') =>
     radio(
       'Einleitungsanruf',
       `Rufe ${STATIONS[st]} mit deinem vollständigen Rufzeichen.`,
       undefined,
-      `${stationName(st)}, ${CS}.`,
+      `${stationName(st)}, ${CS}${w('', englishPosition ? `, ${englishPosition}` : '')}.`,
       [apt(st)],
     );
   const contact = (st) =>
@@ -961,7 +961,7 @@ export function frameFor(s) {
     }
     case 'atis': {
       const info = `Information ${f.atis}`;
-      const atc = `Cologne Bonn ${info}. Met report time ${f.metReportUtc} UTC. Runway in use ${rw}. Wind ${f.wind} degrees, ${f.windSpeed} knots. Visibility 10 kilometres or more. QNH ${f.qnh}. End of ${info}.`;
+      const atc = `Köln/Bonn ${info}. Met report time ${f.metReportUtc} UTC. Runway in use ${rw}. Wind ${f.wind} degrees, ${f.windSpeed} knots. Visibility 10 kilometres or more. QNH ${f.qnh}. End of ${info}.`;
       return action(
         'ATIS abhören',
         'Notiere Kennbuchstabe, Piste und QNH. Im Funk musst du die Information selbst nennen.',
@@ -972,7 +972,7 @@ export function frameFor(s) {
     case 'aTune':
       return tune('TWR');
     case 'aCall':
-      return initial('TWR');
+      return initial('TWR', `${brief.minutes} minutes ${brief.sideEn} of ${brief.point}`);
     case 'aRequest':
       return arrivalReport();
     case 'aStandby':
@@ -1327,14 +1327,15 @@ export function frameFor(s) {
           : 'Lies Anflugabschnitt und Piste zurück. Beachte den Meldeauftrag.',
         atk(
           `${prefix}${atcLeg} Piste ${rw}, melden Sie ${report}.`,
-          `${prefix}join ${leg} runway ${rw}, report ${report}.`,
+          `${prefix}${join === 'direct' ? 'make straight-in approach' : `join ${leg}`} runway ${rw}, report ${report}.`,
         ),
         w(
           `${backPrefix}${backLeg} Piste ${rw}${join === 'direct' ? '' : `, ${report}`}, ${CS}.`,
-          `${backPrefix}join ${leg} runway ${rw}${join === 'direct' ? '' : `, ${report}`}, ${CS}.`,
+          `${backPrefix}${join === 'direct' ? 'Straight-in approach' : `join ${leg}`} runway ${rw}, will report ${report}, ${CS}.`,
         ),
         [
-          R('Zugewiesener Anflugabschnitt', leg, reportDe, backLeg, legEn),
+          R('Zugewiesener Anflugabschnitt', leg, reportDe, backLeg, legEn,
+              ...(join === 'direct' && s.flight.config.lang === 'en' ? ['straight-in approach'] : [])),
           runway(),
           reportAck(reportDe, reportEn),
           ...(prefix ? [R('Zielhöhe', inAlt)] : []),
@@ -1602,7 +1603,7 @@ export function frameFor(s) {
     case 'aGroundTune':
       return tune('GND');
     case 'aGroundCall':
-      return initial('GND');
+      return initial('GND', `at ${exit}`);
     case 'aGroundStandby':
     case 'dGroundStandby':
       return action(
@@ -1677,7 +1678,7 @@ export function frameFor(s) {
     case 'dTune':
       return tune('GND');
     case 'dCall':
-      return initial('GND');
+      return initial('GND', `at ${p.apron}`);
     case 'dRequest':
       return radio(
         'Rollen zum Abflug erbitten',
@@ -2052,13 +2053,13 @@ export function frameFor(s) {
       const extra = profile
         ? w(
             ` Nach dem Abheben steigen Sie ${profile.straightSeconds} Sekunden geradeaus. Erreichen Sie vor dem Eindrehen auf die Route mindestens ${profile.turnAltitude} Fuß. Überfliegen Sie ${p.first} zwischen ${profile.minAtPoint} und ${profile.maxAtPoint} Fuß.`,
-            ` After take-off climb straight ahead for ${profile.straightSeconds} seconds. Reach at least ${profile.turnAltitude} feet before turning onto the cleared route. Cross ${p.first} between ${profile.minAtPoint} and ${profile.maxAtPoint} feet.`,
+            ` After departure climb straight ahead for ${profile.straightSeconds} seconds. Reach at least ${profile.turnAltitude} feet before turning onto the cleared route. Cross ${p.first} between ${profile.minAtPoint} and ${profile.maxAtPoint} feet.`,
           )
         : '';
       const extraBack = profile
         ? w(
             ` Nach dem Abheben steige ich ${profile.straightSeconds} Sekunden geradeaus. Drehe frühestens auf ${profile.turnAltitude} Fuß auf die Route ein, ${p.first} zwischen ${profile.minAtPoint} und ${profile.maxAtPoint} Fuß.`,
-            ` After take-off climb straight ahead for ${profile.straightSeconds} seconds. Turn onto the cleared route at or above ${profile.turnAltitude} feet, ${p.first} between ${profile.minAtPoint} and ${profile.maxAtPoint} feet.`,
+            ` After departure climb straight ahead for ${profile.straightSeconds} seconds. Turn onto the cleared route at or above ${profile.turnAltitude} feet, ${p.first} between ${profile.minAtPoint} and ${profile.maxAtPoint} feet.`,
           )
         : '';
       return radio(

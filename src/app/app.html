@@ -449,7 +449,7 @@
           @if (current.playback; as playback) {
             <div class="radio" aria-live="polite">
               <p class="eyebrow">{{ playback.station }}</p>
-              <p class="message">{{ playback.message }}</p>
+              <p class="message" [attr.lang]="playback.lang">{{ playback.message }}</p>
             </div>
           }
 
@@ -457,7 +457,7 @@
             @if (revealed()) {
               <div class="solution" aria-live="polite">
                 <p class="eyebrow">Musterlösung</p>
-                <p class="message">{{ current.model }}</p>
+                <p class="message" [attr.lang]="current.state.flight.config.lang">{{ current.model }}</p>
               </div>
               <div class="actions actions-pair" role="group" aria-label="Eigene Antwort bewerten">
                 <button #nextAction type="button" class="good" (click)="rate(true)">Richtig</button>
@@ -519,6 +519,14 @@
         @if (problem()) {
           <p class="notice" role="alert">{{ problem() }}</p>
         }
+        <div class="bzf-radio-language">
+          <label for="radio-language">Funksprache</label>
+          <select #radioLanguageSelect id="radio-language" [value]="radioLanguage()"
+            (change)="setRadioLanguage(radioLanguageSelect.value)">
+            <option value="de">Deutsch</option>
+            <option value="en">Englisch (BZF I)</option>
+          </select>
+        </div>
         <div class="actions start-actions" [class.start-owner]="isAdmin()" role="group" aria-label="Training und Fortschritt">
           <button #nextAction type="button" class="primary" (click)="begin('arrival')">Anflug</button>
           <button type="button" class="primary" (click)="begin('departure')">Abflug</button>

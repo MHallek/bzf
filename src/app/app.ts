@@ -13,7 +13,7 @@ import {
 import type { ElementRef, OnDestroy } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import type { Direction, Frame, SimState } from './app.models';
+import type { Direction, Frame, Lang, SimState } from './app.models';
 import { advance, frameFor, start, STATIONS } from './training/simulation.mjs';
 import { spokenRadio } from './training/radio-speech';
 import { NOTES_KEY, NOTE_LIMIT, readNotes, removeTrainingNote } from './notes/training-notes';
@@ -31,7 +31,7 @@ import type { PracticeEvent } from './progress/progress-metrics';
 import { ProgressSummary } from './progress/progress-summary';
 import { TheoryView } from './theory/theory-view';
 
-type Playback = { message: string; station: string };
+type Playback = { message: string; station: string; lang: Lang };
 type ActiveTurn = {
   state: SimState;
   title: string;
@@ -68,6 +68,7 @@ function takeOwnerEmailConfirmation(): string | null {
 export class App implements OnDestroy {
   readonly turn = signal<Turn | null>(null);
   readonly theoryOpen = signal(false);
+  readonly radioLanguage = signal<Lang>('de');
   readonly audio = signal(false);
   readonly revealed = signal(false);
   readonly result = signal({ correct: 0, wrong: 0 });
@@ -265,6 +266,10 @@ export class App implements OnDestroy {
     });
   }
 
+  setRadioLanguage(value: string): void {
+    if (value === 'de' || value === 'en') this.radioLanguage.set(value);
+  }
+
   begin(direction: Direction): void {
     this.clearComposer();
     this.cloudRunOwner = null;
@@ -272,7 +277,8 @@ export class App implements OnDestroy {
     this.practiceCounts.clear();
     const seed = Math.random().toString(36).slice(2) || Date.now().toString(36);
     this.run = { id: this.newId(), direction, status: 'running', steps: [] };
-    this.enter(start({ direction, lang: 'de', mode: 'oral', preset: 'random', seed }));
+    const lang = this.radioLanguage();
+    this.enter(start({ direction, lang, mode: 'oral', preset: 'random', seed }));
   }
 
   cancelEmailConfirmation(): void {
@@ -476,11 +482,9 @@ export class App implements OnDestroy {
     )
       return;
     this.stopSpeech();
-    const isAtis = turn.playback.station === STATIONS.ATIS;
-    const utterance = new SpeechSynthesisUtterance(
-      spokenRadio(turn.playback.message, isAtis ? 'en' : 'de'),
-    );
-    utterance.lang = isAtis ? 'en-GB' : 'de-DE';
+    const { lang, message } = turn.playback;
+    const utterance = new SpeechSynthesisUtterance(spokenRadio(message, lang));
+    utterance.lang = lang === 'en' ? 'en-GB' : 'de-DE';
     utterance.rate = 0.94;
     this.currentUtterance = utterance;
     const release = () => {
@@ -931,10 +935,14 @@ export class App implements OnDestroy {
     for (let transitions = 0; transitions < 100; transitions += 1) {
       const frame = frameFor(state);
       if (frame.kind === 'complete') return { kind: 'done', title: frame.title };
-      const playback = frame.atc
+      const station = frame.atcStation ?? state.station;
+      const lang: Lang = station === 'ATIS' ? 'en' : state.flight.config.lang;
+      const playback: Playback | undefined = frame.atc
         ? {
             message: frame.atc,
-            station: STATIONS[frame.atcStation ?? state.station],
+            station: lang === 'en' && station === 'TWR' ? 'Tower' :
+              lang === 'en' && station === 'GND' ? 'Ground' : STATIONS[station],
+            lang,
           }
         : undefined;
 
@@ -990,8 +998,12 @@ export class App implements OnDestroy {
     switch (node) {
       case 'aCall':
       case 'aGroundCall':
-      case 'dCall':
-        return `Funkstelle: ${STATIONS[state.station]}`;
+      case 'dCall': {
+        const station = STATIONS[state.station];
+        if (flight.config.lang === 'de') return `Funkstelle: ${station}`;
+        const unit = node === 'aCall' ? 'Köln/Bonn Tower' : 'Köln/Bonn Ground';
+        return `${unit} · ${position.split(' · ')[0]}`;
+      }
       case 'aOutsidePoint':
       case 'aReportPoint':
       case 'aEchoReport':

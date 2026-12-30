@@ -54,11 +54,17 @@ export function spokenRadio(text: string, lang: Lang): string {
         /\b(Piste|runway) (\d{2})\b/gi,
         (_, label: string, n: string) => `${label} ${number(n)}`,
       )
-      .replace(/\b(QNH|Squawk) (\d{4})\b/gi, (_, label: string, n: string) => {
+      .replace(/\b(QNH|Squawk) (\d{3,4})\b/gi, (_, label: string, n: string) => {
         const isQnh = label.toUpperCase() === 'QNH';
-        const useThousands = isQnh ? n === '1000' : n === '2000' || n === '7000';
-        return `${de && isQnh ? 'Ku En Ha' : label} ${useThousands ? altitude(n) : number(n)}`;
+        const useThousands = isQnh ? n === '1000' : /^[1-7]000$/.test(n);
+        const name = isQnh ? (de ? 'Ku En Ha' : 'Q N H') : label;
+        return `${name} ${useThousands ? altitude(n) : number(n)}`;
       })
+      .replace(
+        /\b(\d{3,4}) (and|und) (?=\d{3,4} (?:Fuß|feet|Meter|metres)(?![\p{L}\p{N}]))/giu,
+        (_, n: string, conjunction: string) => `${altitude(n)} ${conjunction} `,
+      )
+      .replace(/Köln\/Bonn/g, 'Köln Bonn')
       .replace(
         /\b(\d{3,4}) (Fuß|feet|Meter|metres)(?![\p{L}\p{N}])/giu,
         (_, n: string, unit: string) => `${altitude(n)} ${unit}`,
