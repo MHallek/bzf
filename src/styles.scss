@@ -20,3 +20,12 @@ html, body { margin: 0; min-height: 100%; background: #08111f; }
   padding: .35rem .6rem;
 }
 .bzf-radio-language select:focus-visible { outline: 2px solid #f0f5fd; outline-offset: 3px; }
+
+/* BZF: Fettschrift nur für Überschriften */
+:where(*):not(:where(svg, svg *)) {
+  font-weight: 400 !important;
+}
+:is(h1, h2, h3, h4, h5, h6, [role="heading"]):not(:where(svg, svg *)),
+:is(h1, h2, h3, h4, h5, h6, [role="heading"]) :not(:where(svg, svg *)) {
+  font-weight: 700 !important;
+}

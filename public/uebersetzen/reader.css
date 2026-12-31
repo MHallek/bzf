@@ -7,3 +7,12 @@ button,select{font:inherit;color:inherit;min-height:2.75rem;max-width:100%;borde
 .panels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}.panels section,.callout,fieldset,.model{background:#13243a;border:1px solid #395372;border-radius:.7rem;padding:.8rem;min-width:0}.panels section:has(select){grid-row:span 2}.panels label{display:block;margin:.55rem 0 .25rem}select{width:100%}
 .passage{background:#0b1728;border:1px solid #395372;border-radius:.65rem;padding:.95rem;overflow-wrap:anywhere;max-width:68ch;margin:0 0 .4rem}.callout{margin:.8rem 0}.cue{color:#c6daf1;margin:0 0 .3rem}.model,fieldset{margin:.65rem 0}summary{cursor:pointer;font-weight:700}.model[open]>p{margin-top:.6rem}legend{font-weight:700;padding:0 .3rem}.choices{margin-top:.55rem}.choices label{padding:.35rem .45rem;display:inline-flex;gap:.35rem;align-items:center;border:1px solid #526d8e;border-radius:.45rem;min-height:2.6rem;cursor:pointer}.choices label:has(input:checked){border-color:#9edaff;background:#1c4262}input[type=radio]{flex:none;accent-color:#9edaff;margin:0}.history{padding-left:1.25rem}.history li+li{margin-top:.45rem}
 @media(max-width:36rem){.panels{grid-template-columns:minmax(0,1fr)}.panels section:has(select){grid-row:auto}}
+
+/* BZF: Fettschrift nur für Überschriften */
+:where(*):not(:where(svg, svg *)) {
+  font-weight: 400 !important;
+}
+:is(h1, h2, h3, h4, h5, h6, [role="heading"]):not(:where(svg, svg *)),
+:is(h1, h2, h3, h4, h5, h6, [role="heading"]) :not(:where(svg, svg *)) {
+  font-weight: 700 !important;
+}

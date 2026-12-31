@@ -52,3 +52,12 @@ button:focus-visible {
   outline: 2px solid #fff;
   outline-offset: 4px;
 }
+
+/* BZF: Fettschrift nur für Überschriften */
+:where(*):not(:where(svg, svg *)) {
+  font-weight: 400 !important;
+}
+:is(h1, h2, h3, h4, h5, h6, [role="heading"]):not(:where(svg, svg *)),
+:is(h1, h2, h3, h4, h5, h6, [role="heading"]) :not(:where(svg, svg *)) {
+  font-weight: 700 !important;
+}

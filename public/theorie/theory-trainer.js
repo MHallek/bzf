@@ -1,4 +1,5 @@
 /* Shared UI for the Angular view and the offline HTML entry point. */
+/* BZF UI: quick feedback and toast */
 (() => {
   'use strict';
   const C = globalThis.BzfTheoryCore;
@@ -42,6 +43,8 @@
       s.notes ||= {};
       s.marked ||= {};
       if (s.draft && !byId.has(s.draft.id)) s.draft = null;
+      if (s.draft?.stage === 'options' && Number.isInteger(s.draft.selected)
+          && s.draft.order?.includes(s.draft.selected) && s.draft.selected !== s.draft.eliminated) s.draft.stage = 'feedback';
       if (s.exam && (!Array.isArray(s.exam.items) || !s.exam.items.length
           || s.exam.items.some((i) => !byId.has(i.id)) || !Number.isFinite(s.exam.deadline))) s.exam = null;
       return { state: s, error: '' };
@@ -71,7 +74,11 @@
       skin.href = asset('theory.css');
       this.root = document.createElement('div');
       this.root.className = 'trainer';
-      shadow.append(skin, this.root);
+      this.toastNode = document.createElement('div');
+      this.toastNode.className = 'theory-toast';
+      this.toastNode.setAttribute('role', 'status');
+      this.toastNode.setAttribute('aria-atomic', 'true');
+      shadow.append(skin, this.root, this.toastNode);
       const { state, error } = load();
       this.state = state;
       this.message = error;
@@ -95,16 +102,24 @@
         if (e.key !== key || !e.newValue) return;
         this.state = load().state;
         this.view = 'home';
-        this.message = 'Dein Lernstand wurde in einem anderen Tab aktualisiert.';
+        this.message = '';
         this.render('heading');
+        this.notify('Lernstand aus anderem Tab übernommen.');
       };
       document.addEventListener('visibilitychange', this.onVisibility);
       window.addEventListener('storage', this.onStorage);
     }
     disconnectedCallback() {
       clearInterval(this.timer);
+      clearTimeout(this.toastTimer);
+      this.toastNode.textContent = '';
       document.removeEventListener('visibilitychange', this.onVisibility);
       window.removeEventListener('storage', this.onStorage);
+    }
+    notify(text) {
+      clearTimeout(this.toastTimer);
+      this.toastNode.textContent = text;
+      this.toastTimer = setTimeout(() => { this.toastNode.textContent = ''; }, 2000);
     }
     save() {
       inMemory = this.state;
@@ -162,7 +177,7 @@
       this.resultFilter = 'practice';
       this.save();
       if (show) this.changeView('result');
-      else { this.message = 'Die Zeit für deinen Probelauf ist abgelaufen. Die Auswertung ist gespeichert.'; this.render(); }
+      else { this.render(); this.notify('Zeit für den Probelauf abgelaufen.'); }
     }
     mark(q) {
       if (this.state.marked[q.id]) delete this.state.marked[q.id];
@@ -201,16 +216,21 @@
         }
         case 'solution':
           if (this.view !== 'learn' || !d || d.stage === 'feedback') return;
-          d.selected = null; d.stage = 'feedback'; this.save(); this.render('feedback-heading'); return;
-        case 'check':
-          if (this.view !== 'learn' || d?.stage !== 'options' || d.selected === null) return;
-          d.stage = 'feedback'; this.save(); this.render('feedback-heading'); return;
-        case 'grade': {
+          d.selected = null; d.stage = 'feedback'; this.save(); this.render('learn-next'); return;
+        case 'learn-next':
+        case 'set-grade': {
           if (this.view !== 'learn' || d?.stage !== 'feedback' || !q) return;
+          if (action === 'set-grade') {
+            if (d.hint || d.selected !== q.correct || ![1, 2, 3, 4].includes(v)) return;
+            d.uiGrade = v;
+            this.save();
+            this.render('learn-next');
+            return;
+          }
           const day = C.dateInt();
           C.rollDay(s, day);
           if (!s.draft) { this.advance(); return; }
-          C.record(s, q, d, v, day);
+          C.record(s, q, d, this.learnGrade(q, d), day);
           this.advance(); return;
         }
         case 'mark': {
@@ -252,8 +272,7 @@
           const items = result.items.filter((i) => !i.right || i.guessed);
           const count = items.filter((i) => !s.marked[i.id]).length;
           for (const i of items) s.marked[i.id] = true;
-          this.save(); this.message = `${plural(count, 'Frage ergänzt', 'Fragen ergänzt')}. Die Lernintervalle bleiben unverändert.`;
-          this.render('message'); return;
+          this.save(); this.notify(`${plural(count, 'Frage ergänzt', 'Fragen ergänzt')}.`); return;
         }
         case 'show-question':
           if (byId.has(v)) { this.reviewId = v; this.changeView('pool'); }
@@ -267,8 +286,9 @@
       C.setSettings(this.state, { examDate: data.get('examDate'), newLimit: Number(data.get('newLimit')), reviewLimit: Number(data.get('reviewLimit')) }, bank, C.dateInt());
       this.save();
       this.view = 'home';
-      this.message = 'Dein Lernplan wurde gespeichert.';
+      this.message = '';
       this.render('heading');
+      if (!this.storageIssue) this.notify('Dein Lernplan wurde gespeichert.');
     }
     handleChange(e) {
       const t = e.target;
@@ -277,11 +297,10 @@
       if (t.name === 'answer') {
         const index = Number(t.value);
         if (this.view === 'learn' && s.draft && s.draft.stage !== 'feedback' && s.draft.order.includes(index) && index !== s.draft.eliminated) {
-          s.draft.stage = 'options';
+          s.draft.stage = 'feedback';
           s.draft.selected = index;
-          const check = this.root.querySelector('[data-action="check"]');
-          if (check) check.disabled = false;
           this.save();
+          this.render('learn-next');
         }
         if (this.view === 'exam' && s.exam?.items[s.exam.index]) {
           s.exam.items[s.exam.index].selected = index; this.refreshExamControls(); this.save();
@@ -328,31 +347,30 @@
       const s = this.state;
       const { p, known, solid, weak } = stats(s);
       const pending = s.practice.pending.length;
-      const mocks = [...new Set(s.results.filter((m) => m.right >= C.TARGET).map((m) => m.day))].length;
       let deadline = '';
-      if (p.daysLeft !== null && p.daysLeft < 0) deadline = 'Prüfungstermin liegt zurück.';
-      else if (p.daysLeft === 0) deadline = 'Heute ist Prüfungstag.';
-      else if (p.daysLeft > 0 && p.daysLeft <= C.RESERVE) deadline = `Prüfung in ${plural(p.daysLeft, 'Tag', 'Tagen')}. Zeit für Probeläufe.`;
-      else if (p.daysLeft > C.RESERVE) deadline = `Prüfung in ${p.daysLeft} Tagen · Ziel: ${p.minimum} neue Fragen pro Tag.${p.minimum > Math.min(C.MAX_NEW, s.settings.reviewLimit) ? ' Das Tagesbudget reicht dafür nicht.' : ''}`;
+      if (p.daysLeft !== null && p.daysLeft < 0) deadline = 'Prüfungstermin vorbei';
+      else if (p.daysLeft === 0) deadline = 'Heute ist Prüfungstag';
+      else if (p.daysLeft > 0) deadline = `Prüfung in ${plural(p.daysLeft, 'Tag', 'Tagen')}`;
+      const gear = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M10 3h4l.7 2.5 1.5.9 2.5-.7 2 3.5-1.8 1.8v2l1.8 1.8-2 3.5-2.5-.7-1.5.9L14 21h-4l-.7-2.5-1.5-.9-2.5.7-2-3.5L5 13v-2L3.3 9.2l2-3.5 2.5.7 1.5-.9L10 3Z"/><circle cx="12" cy="12" r="3"/></svg>';
       const nextDate = bank.reduce((min, q) => {
         const c = s.cards[q.id]; return c && c.due > s.practice.day ? Math.min(c.due, min) : min;
       }, Infinity);
-      return `${this.top('Theorie lernen', '', false)}
+      return `<div class="head theory-home-head"><h2 id="heading" tabindex="-1">Theorie lernen</h2>
+        <div class="theory-head-tools">${deadline ? `<span class="muted theory-deadline">${deadline}</span>` : ''}${btn('settings', gear, 'quiet theory-gear', 'aria-label="Einstellungen" title="Einstellungen"')}</div></div>
         <div class="stats" aria-label="Lernstand">
           <div><strong>${known}<small> / ${bank.length}</small></strong><span>Bearbeitet</span></div>
           <div><strong>${p.due.length}</strong><span>Heute fällig</span></div>
           <div><strong>${solid}</strong><span>Aktuell sicher</span></div>
           <div><strong>${weak}</strong><span>Zur Vertiefung</span></div>
         </div>
-        <section class="panel plan"><div class="line"><h3>Dein Tagesplan</h3>${btn('settings', 'Einstellungen', 'quiet small')}</div>
+        <section class="panel plan"><div class="theory-plan-head"><h3>Dein Tagesplan</h3>${p.canNew ? `<span class="muted">Bis zu ${plural(p.canNew, 'neue Frage', 'neue Fragen')} heute</span>` : ''}</div>
           <p>${s.practice.newDone} neu gelernt · ${s.practice.reviewDone} wiederholt${pending ? ` · ${pending} im Kurzpuffer` : ''}</p>
-          ${p.canNew ? `<p class="muted">Bis zu ${p.canNew} neue Fragen heute</p>` : !p.due.length && Number.isFinite(nextDate) ? `<p class="muted">Nächste Wiederholung: ${dateText(nextDate)}</p>` : ''}
-          ${deadline ? `<p class="callout">${deadline}</p>` : ''}
+          ${!p.canNew && !p.due.length && Number.isFinite(nextDate) ? `<p class="muted">Nächste Wiederholung: ${dateText(nextDate)}</p>` : ''}
           <div class="actions">${btn('daily', s.draft ? 'Lernfrage fortsetzen' : 'Tagestraining starten', 'primary')}${p.due.length || p.unseen.length ? btn('extra', 'Extrarunde', 'quiet') : ''}</div>
         </section>
         <div class="tiles">
           <section class="panel"><h3>Wackelkandidaten</h3><div class="actions">${btn('focus', 'Merkliste üben', 'quiet', weak || pending ? '' : 'disabled')}${btn('contrast', 'Verwechslungspaare', 'quiet')}</div></section>
-          <section class="panel"><h3>Prüfungssimulation</h3><p class="muted">${C.EXAM_SIZE} Fragen · 60 Minuten · ${Math.min(mocks, 3)}/3 Probeläufe mit ${C.TARGET}+</p><div class="actions">${btn('exam-ready', s.exam ? 'Simulation fortsetzen' : 'Simulation öffnen', 'quiet')}${s.results.length ? btn('result', 'Letztes Ergebnis', 'quiet', 'data-value="0"') : ''}</div></section>
+          <section class="panel"><h3>Prüfungssimulation</h3><p class="muted">${C.EXAM_SIZE} Fragen · 60 Minuten</p><div class="actions">${btn('exam-ready', s.exam ? 'Simulation fortsetzen' : 'Simulation öffnen', 'quiet')}${s.results.length ? btn('result', 'Letztes Ergebnis', 'quiet', 'data-value="0"') : ''}</div></section>
         </div>
         <div class="actions secondary">${btn('progress', 'Fortschritt nach Thema', 'quiet')}${btn('pool', 'Fragenkatalog durchsuchen', 'quiet')}</div>
         <p class="fine">${source()}</p>`;
@@ -365,7 +383,7 @@
       const meta = `${modes[d.kind]} · Frage ${q.id} · ${escape(q.topic)}${retry && retry.after.length < retry.gap ? ' · vorgezogen' : ''}`;
       return `${this.top(escape(q.stem), '', true, meta)}${figure(q)}${d.stage === 'feedback'
         ? this.feedback(q, d)
-        : `${this.options(q, d)}<div class="actions learn-actions">${btn('check', 'Antwort prüfen', 'primary', d.selected === null ? 'disabled' : '')}
+        : `${this.options(q, d)}<div class="actions learn-actions">
           <div class="learn-tools">${!d.hint ? btn('hint', 'Tipp nutzen', 'quiet') : ''}${btn('solution', 'Lösung ohne Auswahl', 'quiet')}</div></div>`}`;
     }
     options(q, item, resolved = false) {
@@ -375,23 +393,28 @@
           const eliminated = item.eliminated === i;
           const right = resolved && i === q.correct;
           const wrongChoice = resolved && i === item.selected && !right;
-          const status = right ? 'Richtig' : wrongChoice ? 'Deine Auswahl' : eliminated && !resolved ? 'gestrichen' : '';
+          const status = right || wrongChoice ? `<span class="option-status" aria-hidden="true">${right ? '✓' : '×'}</span><span class="sr-only">${right ? ' – richtige Antwort' : ' – deine Antwort ist falsch'}</span>`
+            : eliminated && !resolved ? '<span class="option-status">gestrichen</span>' : '';
           return `<label class="answer${eliminated && !resolved ? ' eliminated' : ''}${right ? ' right-answer' : wrongChoice ? ' wrong-answer' : ''}">
             <input type="radio" name="answer" value="${i}" ${item.selected === i ? 'checked' : ''} ${eliminated ? 'disabled' : ''}>
-            <span class="letter" aria-hidden="true">${letters[j]}</span><span class="answer-copy">${escape(q.answers[i])}${status ? ` <span class="option-status">${status}</span>` : ''}</span></label>`;
+            <span class="letter" aria-hidden="true">${letters[j]}</span><span class="answer-copy">${escape(q.answers[i])}${status}</span></label>`;
         }).join('')}</fieldset>`;
     }
+    learnGrade(q, d) {
+      if (d.hint || d.selected !== q.correct) return 1;
+      return [1, 2, 3, 4].includes(d.uiGrade) ? d.uiGrade : 3;
+    }
     feedback(q, d) {
-      const correct = d.selected === q.correct;
-      const locked = !correct || d.hint;
-      const title = d.selected === null ? 'Lösung' : !correct ? 'Falsch' : d.hint ? 'Richtig mit Tipp' : 'Richtig';
-      const rating = grades.slice(1).map((name, i) => {
-        const n = i + 1;
-        if (locked && n > 1) return '';
-        return btn('grade', name, locked ? 'grade primary' : n === 1 ? 'grade quiet' : 'grade', `data-value="${n}"`);
-      }).join('');
-      return `<h3 class="learn-result" tabindex="-1" id="feedback-heading">${title}</h3>${this.options(q, d, true)}
-        <div class="grades" role="group" aria-label="Antwort bewerten">${rating}</div>${this.studyNote(q)}`;
+      const locked = d.selected !== q.correct || d.hint;
+      const grade = this.learnGrade(q, d);
+      const status = d.selected === null ? 'Lösung angezeigt' : d.selected !== q.correct ? 'Antwort falsch'
+        : d.hint ? 'Antwort richtig mit Tipp' : 'Antwort richtig';
+      return `${this.options(q, d, true)}
+        <div class="actions learn-feedback-actions">${btn('learn-next', 'Weiter', 'primary', `id="learn-next" aria-describedby="answer-status"`)}
+          <span id="answer-status" class="sr-only">${status}</span>
+          ${!locked ? `<details class="theory-self-grade"><summary>Bewertung: ${grades[grade]}</summary>
+            <div class="grades" role="group" aria-label="Antwort bewerten">${grades.slice(1).map((label, i) => btn('set-grade', label, 'quiet', `data-value="${i + 1}" aria-pressed="${grade === i + 1}"`)).join('')}</div></details>` : ''}
+        </div>${this.studyNote(q)}`;
     }
     studyNote(q) {
       const s = this.state;
@@ -508,7 +531,7 @@
       this.root.innerHTML = `<section class="card" aria-labelledby="heading">
         <p class="callout" data-storage role="alert" ${this.storageIssue ? '' : 'hidden'}>Der Browser lässt hier keine dauerhafte Speicherung zu. Nutze für einen verlässlichen Lernstand die App über localhost oder eine Website.</p>
         ${this[views[this.view]]()}
-        ${this.message ? `<p class="flash" id="message" role="status" tabindex="-1">${escape(this.message)}</p>` : ''}
+        ${this.message ? `<p class="flash" role="alert">${escape(this.message)}</p>` : ''}
       </section>`;
       if (focus) (this.root.querySelector(`#${focus}`) || this.root.querySelector('#heading'))?.focus();
     }
