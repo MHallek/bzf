@@ -1,5 +1,6 @@
 /* Shared UI for the Angular view and the offline HTML entry point. */
 /* BZF UI: quick feedback and toast */
+/* BZF UI: navigation and catalog pages */
 (() => {
   'use strict';
   const C = globalThis.BzfTheoryCore;
@@ -12,6 +13,12 @@
   const grades = ['','Nochmal','Schwer','Gut','Leicht'];
   const modes = { new: 'Neue Frage', review: 'Fällige Wiederholung', retry: 'Kurzzeit-Wiederholung', focus: 'Gezielte Übung' };
   const letters = 'ABCD';
+  const POOL_PAGE_SIZE = 20;
+  const navIcon = (path) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+  const homeIcon = navIcon('M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10');
+  const backIcon = navIcon('M19 12H5m7 7-7-7 7-7');
+  const pdfIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M5 2.5h9l5 5v14H5zM14 2.5v5h5"/><text x="12" y="16.5" text-anchor="middle" fill="currentColor" stroke="none" font-family="Arial,sans-serif" font-size="6.5" font-weight="700">PDF</text></svg>';
+  const iconButton = (action, label, icon) => btn(action, icon, 'quiet theory-nav-icon', `aria-label="${label}" title="${label}"`);
   const contrasts = [
     { title: 'QNH ↔ QFE', ids: [25, 26, 27, 28], cue: 'Was zeigt der Höhenmesser am Flugplatz mit QNH? Was zeigt er am QFE-Bezugspunkt?', rule: 'QNH: Flugplatzhöhe über dem Meeresspiegel. QFE: am zugehörigen Bezugspunkt null.' },
     { title: 'QDM ↔ QDR', ids: [29, 30, 31, 32, 247, 253, 255, 256], cue: 'Welcher Begriff bedeutet „zur Station“, welcher „von der Station“?', rule: 'QDM: missweisender Kurs zur Station. QDR: missweisende Peilung von der Station.' },
@@ -55,8 +62,12 @@
   function figure(q) {
     return q.image ? `<figure><img src="${escape(asset(q.image))}" alt="${escape(q.alt)}" width="92" height="86"></figure>` : '';
   }
+  const pdfUrl = (page) => escape(asset('fragenkatalog-bundesnetzagentur-2024.pdf' + (page ? `#page=${page}` : '')));
   function source(page) {
-    return `<a href="${escape(asset('fragenkatalog-bundesnetzagentur-2024.pdf' + (page ? `#page=${page}` : '')))}" target="_blank" rel="noopener">${page ? `Original-PDF · Seite ${page}` : 'Amtlicher Fragenkatalog (PDF)'}</a>`;
+    return `<a href="${pdfUrl(page)}" target="_blank" rel="noopener">${page ? `Original-PDF · Seite ${page}` : 'Amtlicher Fragenkatalog (PDF)'}</a>`;
+  }
+  function poolPdfButton() {
+    return `<a class="theory-nav-icon theory-pdf-button" href="${pdfUrl()}" target="_blank" rel="noopener" aria-label="Amtlicher Fragenkatalog (PDF, öffnet in einem neuen Tab)" title="Amtlicher Fragenkatalog (PDF)">${pdfIcon}</a>`;
   }
   function stats(s) {
     const p = C.plan(s, bank, s.practice.day);
@@ -86,6 +97,7 @@
       this.view = 'home';
       this.opts = {};
       this.reviewId = null;
+      this.poolLimit = POOL_PAGE_SIZE;
       this.examGrid = false;
       this.resultFilter = 'practice';
       this.root.addEventListener('click', (e) => this.handleClick(e));
@@ -204,7 +216,18 @@
           if (this.view === 'exam') return;
           this.reviewId = null;
           this.searchValue = '';
+          this.poolLimit = POOL_PAGE_SIZE;
           this.changeView('pool'); return;
+        case 'pool-back': {
+          if (this.view !== 'pool' || !this.reviewId) return;
+          const returnId = this.reviewId;
+          this.reviewId = null;
+          this.render(`pool-question-${returnId}`);
+          return;
+        }
+        case 'pool-more':
+          if (this.view === 'pool' && !this.reviewId) this.showMorePool();
+          return;
         case 'early': this.advance(true); return;
         case 'hint': {
           if (this.view !== 'learn' || !d || !q || d.stage === 'feedback' || d.hint) return;
@@ -275,7 +298,11 @@
           this.save(); this.notify(`${plural(count, 'Frage ergänzt', 'Fragen ergänzt')}.`); return;
         }
         case 'show-question':
-          if (byId.has(v)) { this.reviewId = v; this.changeView('pool'); }
+          if (byId.has(v)) {
+            if (this.view !== 'pool') { this.searchValue = ''; this.poolLimit = POOL_PAGE_SIZE; }
+            this.reviewId = v;
+            this.changeView('pool');
+          }
           return;
       }
     }
@@ -322,7 +349,10 @@
         }
       } else if (t.id === 'pool-search') {
         this.searchValue = t.value;
-        this.root.querySelector('#pool-matches').innerHTML = this.poolMatches();
+        this.poolLimit = POOL_PAGE_SIZE;
+        const questions = this.poolQuestions();
+        this.root.querySelector('#pool-matches').innerHTML = this.poolMatches(questions);
+        this.updatePoolStatus(questions.length);
       }
     }
     refreshExamControls() {
@@ -337,9 +367,9 @@
         jump.setAttribute('aria-label', `Frage ${ex.index + 1}, ${current.selected === null ? 'offen' : current.guessed ? 'geraten' : 'beantwortet'}`);
       }
     }
-    top(title, subtitle = '', back = true, meta = '') {
+    top(title, subtitle = '', back = true, meta = '', icon = '') {
       const heading = `<h2 id="heading" tabindex="-1">${title}</h2>`;
-      const overview = back ? btn('home', 'Übersicht', 'quiet') : '';
+      const overview = icon || (back ? iconButton('home', 'Zur Theorieübersicht', homeIcon) : '');
       if (meta) return `<div class="head question-head"><p class="meta">${meta}</p>${overview}${heading}</div>`;
       return `<div class="head"><div>${heading}${subtitle ? `<p class="muted lead">${subtitle}</p>` : ''}</div>${overview}</div>`;
     }
@@ -369,11 +399,10 @@
           <div class="actions">${btn('daily', s.draft ? 'Lernfrage fortsetzen' : 'Tagestraining starten', 'primary')}${p.due.length || p.unseen.length ? btn('extra', 'Extrarunde', 'quiet') : ''}</div>
         </section>
         <div class="tiles">
-          <section class="panel"><h3>Wackelkandidaten</h3><div class="actions">${btn('focus', 'Merkliste üben', 'quiet', weak || pending ? '' : 'disabled')}${btn('contrast', 'Verwechslungspaare', 'quiet')}</div></section>
+          <section class="panel"><h3>Wackelkandidaten</h3><div class="actions theory-weak-actions">${btn('focus', 'Merkliste üben', 'quiet', weak || pending ? '' : 'disabled')}${btn('contrast', 'Verwechslungs<wbr>paare', 'quiet', 'aria-label="Verwechslungspaare"')}</div></section>
           <section class="panel"><h3>Prüfungssimulation</h3><p class="muted">${C.EXAM_SIZE} Fragen · 60 Minuten</p><div class="actions">${btn('exam-ready', s.exam ? 'Simulation fortsetzen' : 'Simulation öffnen', 'quiet')}${s.results.length ? btn('result', 'Letztes Ergebnis', 'quiet', 'data-value="0"') : ''}</div></section>
         </div>
-        <div class="actions secondary">${btn('progress', 'Fortschritt nach Thema', 'quiet')}${btn('pool', 'Fragenkatalog durchsuchen', 'quiet')}</div>
-        <p class="fine">${source()}</p>`;
+        <div class="actions secondary">${btn('progress', 'Fortschritt nach Thema', 'quiet')}${btn('pool', 'Fragenkatalog durchsuchen', 'quiet')}</div>`;
     }
     learn() {
       const s = this.state, d = s.draft;
@@ -465,22 +494,48 @@
           ${p.ids[0] === 117 ? `<div class="symbols">${figure(byId.get(117))}${figure(byId.get(118))}</div>` : ''}
           <details><summary>Unterschied aufdecken</summary><p>${escape(p.rule)}</p><div class="actions">${p.ids.slice(0, 4).map((id) => btn('show-question', `Frage ${id}`, 'quiet small', `data-value="${id}"`)).join('')}</div></details></article>`).join('')}</div>`;
     }
-    poolMatches() {
+    poolQuestions() {
       const term = (this.searchValue || '').trim().toLocaleLowerCase('de-DE');
-      const result = !term ? bank : /^#?\d{1,3}$/.test(term) ? bank.filter((q) => q.id === Number(term.replace('#', ''))) : bank.filter((q) => `${q.stem} ${q.topic} ${q.answers[q.correct]}`.toLocaleLowerCase('de-DE').includes(term));
-      return `<p class="fine" role="status">${result.length} Treffer${result.length > 20 ? ' · erste 20 angezeigt, Suche eingrenzen' : ''}</p>
-        <ul class="match-list">${result.slice(0, 20).map((q) => `<li>${btn('show-question', `<strong>${q.id}</strong> ${escape(q.stem)}`, 'quiet', `data-value="${q.id}"`)}</li>`).join('')}</ul>`;
+      return !term ? bank : /^#?\d{1,3}$/.test(term) ? bank.filter((q) => q.id === Number(term.replace('#', ''))) : bank.filter((q) => `${q.stem} ${q.topic} ${q.answers[q.correct]}`.toLocaleLowerCase('de-DE').includes(term));
+    }
+    poolRows(questions) {
+      return questions.map((q) => `<li>${btn('show-question', `<strong>${q.id}</strong> ${escape(q.stem)}`, 'quiet', `data-value="${q.id}" id="pool-question-${q.id}"`)}</li>`).join('');
+    }
+    poolMatches(questions) {
+      if (!questions.length) return '<p class="muted theory-no-results">Keine Fragen gefunden.</p>';
+      return `<ul class="match-list">${this.poolRows(questions.slice(0, this.poolLimit))}</ul>
+        ${questions.length > this.poolLimit ? `<div class="actions theory-pool-more">${btn('pool-more', 'Mehr anzeigen', 'quiet', 'aria-controls="pool-matches"')}</div>` : ''}`;
+    }
+    updatePoolStatus(total) {
+      this.root.querySelector('#pool-status').textContent = total ? `${Math.min(total, this.poolLimit)} von ${total} passenden Fragen angezeigt.` : 'Keine Fragen gefunden.';
+    }
+    showMorePool() {
+      const list = this.root.querySelector('.match-list');
+      if (!list) return;
+      const questions = this.poolQuestions();
+      const start = this.poolLimit;
+      const batch = questions.slice(start, start + POOL_PAGE_SIZE);
+      if (!batch.length) return;
+      this.poolLimit = start + batch.length;
+      list.insertAdjacentHTML('beforeend', this.poolRows(batch));
+      this.updatePoolStatus(questions.length);
+      this.root.querySelector(`#pool-question-${batch[0].id}`)?.focus();
+      if (this.poolLimit >= questions.length) this.root.querySelector('.theory-pool-more')?.remove();
     }
     pool() {
       if (this.reviewId) {
         const q = byId.get(this.reviewId);
-        return `${this.top(escape(q.stem), '', true, `Frage ${q.id} · ${escape(q.topic)}`)}${figure(q)}
+        return `${this.top(escape(q.stem), '', false, `Frage ${q.id} · ${escape(q.topic)}`, iconButton('pool-back', 'Zurück zum Fragenkatalog', backIcon))}${figure(q)}
           <details class="panel"><summary>Amtliche Lösung anzeigen</summary><p><strong>${escape(q.answers[q.correct])}</strong></p></details>
-          ${this.studyNote(q)}<div class="actions">${btn('pool', 'Zur Katalogsuche', 'quiet')}</div>`;
+          ${this.studyNote(q)}`;
       }
-      return `${this.top('Fragenkatalog durchsuchen')}
-        <label for="pool-search">Nummer oder Suchbegriff</label><input type="search" id="pool-search" placeholder="z. B. 117 oder QNH" value="${escape(this.searchValue)}">
-        <div id="pool-matches">${this.poolMatches()}</div>`;
+      return `<div class="head theory-pool-head">
+          <div class="theory-pool-title"><h2 id="heading" tabindex="-1">Fragenkatalog durchsuchen</h2><span class="theory-pool-count">${bank.length} Fragen</span></div>
+          <div class="theory-pool-tools">${iconButton('home', 'Zurück zur Theorieübersicht', backIcon)}${poolPdfButton()}</div>
+        </div>
+        <label for="pool-search">Nummer oder Suchbegriff</label><input type="search" id="pool-search" placeholder="z. B. 117 oder QNH" value="${escape(this.searchValue)}" aria-controls="pool-matches">
+        <span class="sr-only" id="pool-status" role="status" aria-atomic="true"></span>
+        <div id="pool-matches">${this.poolMatches(this.poolQuestions())}</div>`;
     }
     examReady() {
       return `${this.top('Prüfungssimulation')}

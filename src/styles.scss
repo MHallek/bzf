@@ -75,3 +75,9 @@ html, body { margin: 0; min-height: 100%; background: #08111f; }
   .start-actions > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .learn-feedback-actions > button.primary { flex-basis: 100%; }
 }
+
+/* BZF: Buttons wieder fett */
+:is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]),
+:is(button, [role="button"]) :not(:where(svg, svg *)) {
+  font-weight: 700 !important;
+}

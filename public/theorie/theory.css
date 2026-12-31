@@ -194,3 +194,49 @@ small,sub,sup{font-size:var(--bzf-text)}
   .start-actions > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
   .learn-feedback-actions > button.primary { flex-basis: 100%; }
 }
+
+/* BZF-Theorie: Navigation und Fragenkatalog */
+.head.question-head{row-gap:1.25rem}
+.head.question-head .meta{line-height:1.4}
+.head.question-head h2{overflow-wrap:anywhere}
+.head .theory-nav-icon{
+  display:inline-grid;place-items:center;box-sizing:border-box;flex:none;
+  inline-size:2.75rem;block-size:2.75rem;min-inline-size:2.75rem;
+  padding:0!important;margin:0;border-radius:.6rem;
+}
+.head .theory-nav-icon svg{inline-size:1.35rem;block-size:1.35rem;pointer-events:none}
+.theory-nav-icon:focus-visible{outline:2px solid #b2dcff;outline-offset:2px}
+.panel .theory-weak-actions{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:.45rem;
+}
+.panel .theory-weak-actions button{min-inline-size:0;--bzf-control-padding:.42rem}
+.head.theory-pool-head{
+  display:flex;align-items:flex-start;justify-content:space-between;
+  gap:.6rem .9rem;flex-wrap:wrap;
+}
+.theory-pool-title{
+  flex:1 1 17.25rem;display:flex;align-items:center;flex-wrap:wrap;gap:.45rem .65rem;
+}
+.theory-pool-title h2{min-inline-size:0;overflow-wrap:anywhere}
+.theory-pool-count{
+  display:inline-block;white-space:nowrap;padding:.18rem .55rem;border:1px solid #bd753e;
+  border-radius:.4rem;background:#512d17;color:#ffcf9c;line-height:1.4;
+}
+.theory-pool-tools{display:flex;flex:none;gap:.4rem;margin-inline-start:auto}
+.head a.theory-pdf-button{
+  background:#1d5e9f;color:#fff;border:1px solid #659fd6;text-decoration:none;
+}
+.head a.theory-pdf-button:hover{background:#276fb6;color:#fff}
+.head a.theory-pdf-button svg{inline-size:1.55rem;block-size:1.55rem}
+.theory-pool-more{justify-content:center;margin-block:.85rem 0}
+.theory-no-results{margin-block:.75rem 0}
+@media (max-width: 26rem) {
+  .head.theory-pool-head{display:grid;grid-template-columns:minmax(0,1fr)}
+  .theory-pool-tools{grid-row:1}
+}
+
+/* BZF: Buttons wieder fett */
+:is(button, [role="button"], input[type="button"], input[type="submit"], input[type="reset"]),
+:is(button, [role="button"]) :not(:where(svg, svg *)) {
+  font-weight: 700 !important;
+}
