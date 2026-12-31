@@ -16,3 +16,49 @@ button,select{font:inherit;color:inherit;min-height:2.75rem;max-width:100%;borde
 :is(h1, h2, h3, h4, h5, h6, [role="heading"]) :not(:where(svg, svg *)) {
   font-weight: 700 !important;
 }
+
+/* BZF: einheitliche Button-Größen */
+/* Explizite Größen gleichen die separaten Angular- und Shadow-Styles aus. */
+:where(button, input[type="button"], input[type="submit"], input[type="reset"]) {
+  --bzf-control-height: 2.75rem;
+  --bzf-control-padding: .9rem;
+  box-sizing: border-box;
+  min-block-size: var(--bzf-control-height) !important;
+  max-inline-size: 100%;
+  padding: .45rem var(--bzf-control-padding) !important;
+  line-height: 1.25 !important;
+  white-space: normal !important;
+  overflow-wrap: anywhere;
+}
+:where(button.primary, button.good, button.wrong, button#confirm, input[type="submit"]) {
+  --bzf-control-height: 3rem;
+  --bzf-control-padding: 1.05rem;
+}
+:where(button.small, button.name-button, .admin-view-switch button, .jump-grid button) {
+  --bzf-control-padding: .55rem;
+}
+:where(button.brand-home, button.name-button) { --bzf-control-padding: 0rem; }
+:where(button.theory-gear, button.icon-button) {
+  flex: none;
+  inline-size: 2.75rem !important;
+  block-size: 2.75rem !important;
+  padding: 0 !important;
+}
+:where(button) { min-inline-size: 0; }
+
+/* Nummernraster und Antwortflächen folgen derselben Mindesthöhe. */
+.jump-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 2.75rem), 1fr)); }
+.jump-grid button { --bzf-control-padding: .2rem; }
+:where(label.answer, .choices label) { min-block-size: 2.75rem; }
+
+/* Breite Zeilen bleiben kompakt, bei wenig Platz dürfen sie umbrechen. */
+@media (max-width: 30rem) {
+  .secondary { grid-template-columns: minmax(0, 1fr); }
+  .secondary-audio, .secondary-note { justify-self: start; }
+  .secondary-note, .answer-tools { flex-wrap: wrap; }
+}
+@media (max-width: 21rem) {
+  .start-actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .start-actions > button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  .learn-feedback-actions > button.primary { flex-basis: 100%; }
+}
