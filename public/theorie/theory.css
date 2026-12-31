@@ -240,3 +240,23 @@ small,sub,sup{font-size:var(--bzf-text)}
 :is(button, [role="button"]) :not(:where(svg, svg *)) {
   font-weight: 700 !important;
 }
+
+/* BZF: kompakte Erklärungen und Merksatz-Zeile */
+.study-explanation {
+  margin-block: .75rem;
+  padding: .3rem 0 .3rem .72rem;
+  border-inline-start: 2px solid #6991b9;
+  overflow-wrap: anywhere;
+}
+.study-explanation p { margin: 0; }
+.study-explanation .study-cue { margin-block-start: .28rem; color: #bbd1e6; }
+.study-tools { display: flex; flex-wrap: nowrap; align-items: stretch; gap: .45rem; margin-block-end: .55rem; }
+.study-memo { margin-block: .4rem .65rem; }
+.study-memo textarea { box-sizing: border-box; display: block; inline-size: 100%; }
+.study-tools [aria-expanded="true"] { outline: 1px solid #6991b9; outline-offset: -2px; }
+.study-leech { margin: 0 0 .45rem; }
+.study-tools > button { min-inline-size: 0; overflow-wrap: anywhere; }
+@media (max-width: 24rem) {
+  .study-tools { gap: .36rem; }
+  .study-tools > button { --bzf-control-padding: .30rem; }
+}
