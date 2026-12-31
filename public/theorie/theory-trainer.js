@@ -393,7 +393,7 @@
           const eliminated = item.eliminated === i;
           const right = resolved && i === q.correct;
           const wrongChoice = resolved && i === item.selected && !right;
-          const status = right || wrongChoice ? `<span class="option-status" aria-hidden="true">${right ? '✓' : '×'}</span><span class="sr-only">${right ? ' – richtige Antwort' : ' – deine Antwort ist falsch'}</span>`
+          const status = right || wrongChoice ? `<span class="sr-only">${right ? ' – richtige Antwort' : ' – deine Antwort ist falsch'}</span>`
             : eliminated && !resolved ? '<span class="option-status">gestrichen</span>' : '';
           return `<label class="answer${eliminated && !resolved ? ' eliminated' : ''}${right ? ' right-answer' : wrongChoice ? ' wrong-answer' : ''}">
             <input type="radio" name="answer" value="${i}" ${item.selected === i ? 'checked' : ''} ${eliminated ? 'disabled' : ''}>
