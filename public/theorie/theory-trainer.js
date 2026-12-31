@@ -520,8 +520,9 @@
           C.record(s, q, d, this.learnGrade(q, d), day);
           this.advance(); return;
         }
+        case 'study-more':
         case 'mnemonic-toggle': {
-          const panel = this.root.querySelector('#mnemonic-panel');
+          const panel = this.root.querySelector(action === 'study-more' ? '#study-more-panel' : '#mnemonic-panel');
           if (!panel) return;
           panel.hidden = !panel.hidden;
           target.setAttribute('aria-expanded', String(!panel.hidden));
@@ -533,7 +534,7 @@
             this.mark(marked);
             const active = Boolean(s.marked[v]);
             target.setAttribute('aria-pressed', String(active));
-            target.textContent = active ? 'Auf Merkliste' : 'Auf Merkliste setzen';
+            target.title = active ? 'Von Merkliste entfernen' : 'Auf Merkliste setzen';
           }
           return;
         }
@@ -709,8 +710,8 @@
       const grade = this.learnGrade(q, d);
       const status = d.selected === null ? 'Lösung angezeigt' : d.selected !== q.correct ? 'Antwort falsch'
         : d.hint ? 'Antwort richtig mit Tipp' : 'Antwort richtig';
-      return `${this.options(q, d, true)}${this.studyExplanation(q, 'answer-explanation')}
-        <div class="actions learn-feedback-actions">${btn('learn-next', 'Weiter', 'primary', `id="learn-next" aria-describedby="answer-status answer-explanation"`)}
+      return `${this.options(q, d, true)}
+        <div class="actions learn-feedback-actions">${btn('learn-next', 'Weiter', 'primary', `id="learn-next" aria-describedby="answer-status"`)}
           <span id="answer-status" class="sr-only">${status}</span>
           ${!locked ? `<details class="theory-self-grade"><summary>Bewertung: ${grades[grade]}</summary>
             <div class="grades" role="group" aria-label="Antwort bewerten">${grades.slice(1).map((label, i) => btn('set-grade', label, 'quiet', `data-value="${i + 1}" aria-pressed="${grade === i + 1}"`)).join('')}</div></details>` : ''}
@@ -723,18 +724,23 @@
     }
     studyNote(q) {
       const s = this.state;
+      const marked = Boolean(s.marked[q.id]);
       const pair = contrasts.find((p) => p.ids.includes(q.id));
       return `<div class="study">
         <div class="study-tools">
-          ${btn('mark', s.marked[q.id] ? 'Auf Merkliste' : 'Auf Merkliste setzen', 'quiet small', `data-value="${q.id}" aria-pressed="${Boolean(s.marked[q.id])}"`)}
+          ${btn('mark', '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M6 3h12v18l-6-4-6 4z"/></svg>', 'quiet small study-bookmark', `data-value="${q.id}" aria-pressed="${marked}" aria-label="Merkliste" title="${marked ? 'Von Merkliste entfernen' : 'Auf Merkliste setzen'}"`)}
+          ${btn('study-more', 'Mehr', 'quiet small', 'aria-expanded="false" aria-controls="study-more-panel"')}
           ${btn('mnemonic-toggle', 'Merksatz', 'quiet small', 'aria-expanded="false" aria-controls="mnemonic-panel"')}
+        </div>
+        <div id="study-more-panel" class="study-more-panel" hidden>
+          ${this.studyExplanation(q)}
+          ${pair ? `<div class="study-contrast"><h3>Verwechslungspaar: ${escape(pair.title)}</h3><p>${escape(pair.cue)}</p><p class="muted">${escape(pair.rule)}</p></div>` : ''}
+          ${s.cards[q.id]?.leech ? '<p class="fine study-leech">Wackelkandidat</p>' : ''}
         </div>
         <div id="mnemonic-panel" class="study-memo" hidden>
           <label class="sr-only" for="mnemonic">Mein Merksatz</label>
           <textarea id="mnemonic" maxlength="320" rows="2">${escape(s.notes[q.id])}</textarea><p class="fine">${source(q.page)}</p>
-        </div>
-        ${s.cards[q.id]?.leech ? '<p class="fine study-leech">Wackelkandidat</p>' : ''}
-        ${pair ? `<details><summary>Verwechslungspaar: ${escape(pair.title)}</summary><p>${escape(pair.cue)}</p><p class="muted">${escape(pair.rule)}</p></details>` : ''}</div>`;
+        </div></div>`;
     }
     emptyLearn() {
       const s = this.state;
@@ -809,7 +815,7 @@
       if (this.reviewId) {
         const q = byId.get(this.reviewId);
         return `${this.top(escape(q.stem), '', false, `Frage ${q.id} · ${escape(q.topic)}`, iconButton('pool-back', 'Zurück zum Fragenkatalog', backIcon))}${figure(q)}
-          <details class="panel"><summary>Amtliche Lösung anzeigen</summary><p><strong>${escape(q.answers[q.correct])}</strong></p>${this.studyExplanation(q)}</details>
+          <details class="panel"><summary>Amtliche Lösung anzeigen</summary><p><strong>${escape(q.answers[q.correct])}</strong></p></details>
           ${this.studyNote(q)}`;
       }
       return `<div class="head theory-pool-head">

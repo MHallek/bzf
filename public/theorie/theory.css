@@ -260,3 +260,26 @@ small,sub,sup{font-size:var(--bzf-text)}
   .study-tools { gap: .36rem; }
   .study-tools > button { --bzf-control-padding: .30rem; }
 }
+
+/* BZF: Merkliste als Lesezeichen und kompakter Lernhilfe-Bereich */
+.study-tools > .study-bookmark {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 2.75rem;
+  inline-size: 2.75rem;
+  min-block-size: 2.75rem;
+  padding: 0;
+}
+.study-bookmark svg {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linejoin: round;
+}
+.study-bookmark[aria-pressed="true"] svg { fill: currentColor; }
+.study-more-panel[hidden] { display: none; }
+.study-contrast { margin-block: .6rem; }
+.study-contrast h3, .study-contrast p { margin-block: .35rem; }
